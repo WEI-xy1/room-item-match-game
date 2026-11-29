@@ -300,17 +300,54 @@ async function main() {
       if (want(15)) {
         await c.ev("document.querySelectorAll('.room-entry')[0].click()");
         await sleep(850);
+        // 新渲染器靠重算投影，直接用拖拽事件旋转
         await c.ev(`
-          (() => {
-            const scene = document.querySelector('.r3-scene');
-            if (scene) {
-              scene.style.setProperty('--rot', '26deg');
-              document.querySelectorAll('.r3-billboard').forEach(b => b.style.setProperty('--rot', '26deg'));
+          (async () => {
+            const sleep = ms => new Promise(r => setTimeout(r, ms));
+            const stage = document.querySelector('.r3-stage');
+            if (!stage) return;
+            const r = stage.getBoundingClientRect();
+            const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            stage.dispatchEvent(new PointerEvent('pointerdown', { clientX: cx, clientY: cy, bubbles: true, pointerId: 1 }));
+            for (let i = 1; i <= 8; i++) {
+              window.dispatchEvent(new PointerEvent('pointermove', { clientX: cx + i * 18, clientY: cy, bubbles: true, pointerId: 1 }));
+              await sleep(40);
             }
+            window.dispatchEvent(new PointerEvent('pointerup', { clientX: cx + 144, clientY: cy, bubbles: true, pointerId: 1 }));
+            await sleep(260);
           })()
-        `);
+        `, true);
         await sleep(500);
         await snap('15-room3d-rotated');
+        await closeOv();
+      }
+    }
+
+    /* ==================== 13b：三个房间的 3D 展示（说明书配图） ==================== */
+    if (want(20) || want(21) || want(22)) {
+      await setup({ 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 3, 8: 3, 9: 3 }, 10);
+      await c.ev("document.querySelector('[data-action=play]').click()");
+      await sleep(750);
+
+      if (want(20)) {
+        // 卧室（已全部完成）
+        await c.ev("document.querySelectorAll('.room-entry')[0].click()");
+        await sleep(950);
+        await snap('20-room-bedroom');
+        await closeOv();
+      }
+      if (want(21)) {
+        // 客厅（已全部完成）
+        await c.ev("document.querySelectorAll('.room-entry')[4].click()");
+        await sleep(950);
+        await snap('21-room-living');
+        await closeOv();
+      }
+      if (want(22)) {
+        // 儿童房（已全部完成）
+        await c.ev("document.querySelectorAll('.room-entry')[7].click()");
+        await sleep(950);
+        await snap('22-room-kids');
         await closeOv();
       }
     }
