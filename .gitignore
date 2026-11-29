@@ -1,0 +1,35 @@
+# ---- 依赖与构建产物 ----
+node_modules/
+dist/
+build/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+
+# ---- 操作系统 / 编辑器 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*~
+
+# ---- 临时文件 ----
+*.tmp
+*.bak
+.cache/
+tmp/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ---- 本地调试产物 ----
+# 说明：preview/ 下的截图是文档与 README 用图，需要入库，故不忽略。
+# 但调试过程中产生的临时截图不保留。
+preview/debug-*.png
+preview/tmp-*.png

@@ -1,0 +1,302 @@
+[
+  {
+    "level": 1,
+    "room": "卧室",
+    "tiles": 33,
+    "types": 4,
+    "occupied": 22,
+    "depth": 2,
+    "h": 0.0602,
+    "target": 92
+  },
+  {
+    "level": 2,
+    "room": "卧室",
+    "tiles": 48,
+    "types": 5,
+    "occupied": 30,
+    "depth": 2,
+    "h": 0.3299,
+    "target": 50
+  },
+  {
+    "level": 3,
+    "room": "卧室",
+    "tiles": 54,
+    "types": 6,
+    "occupied": 32,
+    "depth": 2,
+    "h": 0.398,
+    "target": 40
+  },
+  {
+    "level": 4,
+    "room": "厨房",
+    "tiles": 54,
+    "types": 6,
+    "occupied": 32,
+    "depth": 2,
+    "h": 0.398,
+    "target": 39
+  },
+  {
+    "level": 5,
+    "room": "厨房",
+    "tiles": 54,
+    "types": 6,
+    "occupied": 32,
+    "depth": 2,
+    "h": 0.4213,
+    "target": 38
+  },
+  {
+    "level": 6,
+    "room": "厨房",
+    "tiles": 54,
+    "types": 6,
+    "occupied": 32,
+    "depth": 2,
+    "h": 0.4213,
+    "target": 37
+  },
+  {
+    "level": 7,
+    "room": "浴室",
+    "tiles": 57,
+    "types": 6,
+    "occupied": 33,
+    "depth": 2,
+    "h": 0.4213,
+    "target": 36
+  },
+  {
+    "level": 8,
+    "room": "浴室",
+    "tiles": 57,
+    "types": 6,
+    "occupied": 33,
+    "depth": 2,
+    "h": 0.4236,
+    "target": 35
+  },
+  {
+    "level": 9,
+    "room": "浴室",
+    "tiles": 57,
+    "types": 6,
+    "occupied": 33,
+    "depth": 2,
+    "h": 0.4454,
+    "target": 34
+  },
+  {
+    "level": 10,
+    "room": "书房",
+    "tiles": 57,
+    "types": 6,
+    "occupied": 33,
+    "depth": 2,
+    "h": 0.4454,
+    "target": 33
+  },
+  {
+    "level": 11,
+    "room": "书房",
+    "tiles": 60,
+    "types": 6,
+    "occupied": 34,
+    "depth": 2,
+    "h": 0.4579,
+    "target": 32
+  },
+  {
+    "level": 12,
+    "room": "书房",
+    "tiles": 60,
+    "types": 6,
+    "occupied": 34,
+    "depth": 2,
+    "h": 0.4579,
+    "target": 31
+  },
+  {
+    "level": 13,
+    "room": "客厅",
+    "tiles": 60,
+    "types": 6,
+    "occupied": 34,
+    "depth": 2,
+    "h": 0.4579,
+    "target": 30
+  },
+  {
+    "level": 14,
+    "room": "客厅",
+    "tiles": 60,
+    "types": 6,
+    "occupied": 34,
+    "depth": 2,
+    "h": 0.4664,
+    "target": 29
+  },
+  {
+    "level": 15,
+    "room": "客厅",
+    "tiles": 60,
+    "types": 7,
+    "occupied": 35,
+    "depth": 2,
+    "h": 0.4881,
+    "target": 28
+  },
+  {
+    "level": 16,
+    "room": "阳台",
+    "tiles": 60,
+    "types": 7,
+    "occupied": 35,
+    "depth": 2,
+    "h": 0.4881,
+    "target": 27
+  },
+  {
+    "level": 17,
+    "room": "阳台",
+    "tiles": 63,
+    "types": 7,
+    "occupied": 35,
+    "depth": 2,
+    "h": 0.51,
+    "target": 26
+  },
+  {
+    "level": 18,
+    "room": "阳台",
+    "tiles": 63,
+    "types": 7,
+    "occupied": 35,
+    "depth": 2,
+    "h": 0.51,
+    "target": 25
+  },
+  {
+    "level": 19,
+    "room": "玄关",
+    "tiles": 63,
+    "types": 7,
+    "occupied": 35,
+    "depth": 2,
+    "h": 0.5306,
+    "target": 24
+  },
+  {
+    "level": 20,
+    "room": "玄关",
+    "tiles": 63,
+    "types": 7,
+    "occupied": 35,
+    "depth": 2,
+    "h": 0.5306,
+    "target": 23
+  },
+  {
+    "level": 21,
+    "room": "玄关",
+    "tiles": 63,
+    "types": 7,
+    "occupied": 35,
+    "depth": 2,
+    "h": 0.5306,
+    "target": 22
+  },
+  {
+    "level": 22,
+    "room": "儿童房",
+    "tiles": 63,
+    "types": 7,
+    "occupied": 35,
+    "depth": 2,
+    "h": 0.5473,
+    "target": 21
+  },
+  {
+    "level": 23,
+    "room": "儿童房",
+    "tiles": 63,
+    "types": 7,
+    "occupied": 35,
+    "depth": 2,
+    "h": 0.5519,
+    "target": 20
+  },
+  {
+    "level": 24,
+    "room": "儿童房",
+    "tiles": 63,
+    "types": 7,
+    "occupied": 35,
+    "depth": 2,
+    "h": 0.5876,
+    "target": 19
+  },
+  {
+    "level": 25,
+    "room": "洗衣房",
+    "tiles": 69,
+    "types": 7,
+    "occupied": 38,
+    "depth": 2,
+    "h": 0.5912,
+    "target": 18
+  },
+  {
+    "level": 26,
+    "room": "洗衣房",
+    "tiles": 69,
+    "types": 7,
+    "occupied": 38,
+    "depth": 2,
+    "h": 0.5964,
+    "target": 17
+  },
+  {
+    "level": 27,
+    "room": "洗衣房",
+    "tiles": 69,
+    "types": 7,
+    "occupied": 38,
+    "depth": 2,
+    "h": 0.6139,
+    "target": 16
+  },
+  {
+    "level": 28,
+    "room": "阁楼",
+    "tiles": 72,
+    "types": 7,
+    "occupied": 39,
+    "depth": 2,
+    "h": 0.6358,
+    "target": 15
+  },
+  {
+    "level": 29,
+    "room": "阁楼",
+    "tiles": 72,
+    "types": 7,
+    "occupied": 39,
+    "depth": 2,
+    "h": 0.6358,
+    "target": 14
+  },
+  {
+    "level": 30,
+    "room": "阁楼",
+    "tiles": 75,
+    "types": 8,
+    "occupied": 40,
+    "depth": 2,
+    "h": 0.6927,
+    "target": 13
+  }
+]
