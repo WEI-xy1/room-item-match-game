@@ -165,14 +165,15 @@ class CDP {
   const r7 = await triggerLose(0);
   log(r7.over && r7.shown, '7 格：能触发失败弹窗', JSON.stringify({ cap: r7.cap, over: r7.over }));
   const btn7 = (r7.actions || []).find((a) => a.act === 'lose-slot-ad');
-  log(!!btn7 && /7.*→.*8/.test(btn7.text), '7 格：提示「看广告 +1 格卡槽（7 → 8）」',
+  log(!!btn7 && btn7.text.indexOf('看广告解锁卡槽') >= 0, '7 格：按钮文案为「看广告解锁卡槽」',
     btn7 ? btn7.text : '未找到按钮');
+  log(!!btn7 && btn7.text.indexOf('→') < 0, '7 格：文案不含格数区间', btn7 ? btn7.text : '');
 
   /* ---------- 8 格：应提示 8 → 9 ---------- */
   const r8 = await triggerLose(1);
   const btn8 = (r8.actions || []).find((a) => a.act === 'lose-slot-ad');
   log(r8.cap === 8, '8 格：容量正确', 'cap=' + r8.cap);
-  log(!!btn8 && /8.*→.*9/.test(btn8.text), '8 格：提示「看广告 +1 格卡槽（8 → 9）」',
+  log(!!btn8 && btn8.text.indexOf('看广告解锁卡槽') >= 0, '8 格：按钮文案为「看广告解锁卡槽」',
     btn8 ? btn8.text : '未找到按钮');
 
   /* ---------- 9 格：不应再提示扩容 ---------- */
@@ -182,30 +183,12 @@ class CDP {
   const hasExtendText = /看广告.*格卡槽|看广告.*\+1 格/.test(r9.text);
 
   log(!hasExtendText, '9 格：不再出现「看广告扩容」字样', r9.text.slice(0, 90));
-  log(!!btn9 && btn9.disabled, '9 格：扩容按钮为禁用态',
-    btn9 ? JSON.stringify(btn9) : '未找到');
+  log(!btn9, '9 格：扩容按钮完全隐藏（不是禁用）',
+    btn9 ? '仍存在: ' + JSON.stringify(btn9) : '已隐藏');
 
-  /* ---------- 9 格 + 道具用完：应给道具补充 ---------- */
-  const r9b = await c.ev(`
-    (async () => {
-      const sleep = ms => new Promise(r => setTimeout(r, ms));
-      const S = window.__RIMG, st = S.state;
-      // 接上一轮的失败状态，把道具清零后重新弹出失败弹窗
-      st.props.undo = 0; st.props.remove = 0; st.props.shuffle = 0; st.props.hint = 0;
-      S.renderProps();
-      st.over = false;
-      S.loseLevel('卡槽满了');
-      await sleep(400);
-      const sheet = document.querySelector('#overlay .sheet');
-      const btns = sheet ? [...sheet.querySelectorAll('[data-action]')] : [];
-      return {
-        text: sheet ? sheet.textContent.replace(/\\s+/g, ' ').trim() : '',
-        actions: btns.map(b => ({ act: b.getAttribute('data-action'), text: b.textContent.trim() }))
-      };
-    })()
-  `, true);
-  const propBtn = (r9b.actions || []).find((a) => a.act === 'lose-prop-ad');
-  log(!!propBtn, '9 格且道具耗尽：提供「看广告补充道具」', propBtn ? propBtn.text : JSON.stringify(r9b.actions));
+  /* ---------- 9 格：按钮只剩 2 个 ---------- */
+  log((r9.actions || []).length === 2, '9 格：弹窗只剩 2 个按钮',
+    JSON.stringify((r9.actions || []).map(a => a.act)));
 
   /* ---------- 提示文案随状态变化 ---------- */
   log(/最大 9 格/.test(r9.text), '9 格：小提示说明已是最大格数', (r9.text.match(/小提示：[^。]*/) || [''])[0]);

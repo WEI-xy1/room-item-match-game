@@ -1266,15 +1266,14 @@
       toast('卡槽已经全部解锁了');
       return;
     }
-    const nextCap = cap + 1;
     showOverlay(
       '<div class="pop">' +
         '<div class="pop-emoji">🎬</div>' +
-        '<h3>解锁下一格卡槽</h3>' +
-        '<p>看一段短广告，本局卡槽从 <b>' + cap + ' 格</b> 扩到 <b>' + nextCap + ' 格</b>。</p>' +
+        '<h3>解锁卡槽</h3>' +
+        '<p>看一段短广告，本局卡槽会多出一格。</p>' +
         '<p class="pop-note">两个广告位需分别解锁，本局有效</p>' +
         '<div class="pop-actions">' +
-        '<button class="btn primary" data-action="slot-ad">看广告 +1 格</button>' +
+        '<button class="btn primary" data-action="slot-ad">看广告解锁卡槽</button>' +
         '<button class="btn ghost" data-action="close-overlay">先不用</button>' +
         '</div>' +
         '</div>'
@@ -1432,24 +1431,14 @@
     const cap = slotCapacity();
     const canAd = state.screen === 'game';
     const slotFull = cap >= SLOT_TOTAL;         // 卡槽已到 9 格上限
-    const canExtend = canAd && !slotFull;       // 还能扩容
 
-    // 卡槽已满配时，把救援机会换成“道具补充”，否则广告位形同虚设
-    const propLeft = state.props.undo + state.props.remove + state.props.shuffle + state.props.hint;
-
+    // 只有「还有卡槽可解锁」时才展示扩容按钮。
+    // 9 格全开之后没有可解锁的格子，按钮必须整个隐藏，不能留一个点不动的占位。
     let rescueBtn = '';
-    if (canExtend) {
+    if (canAd && !slotFull) {
       rescueBtn =
         '<button class="btn ghost" data-action="lose-slot-ad">' +
-        '📺 看广告 +1 格卡槽（' + cap + ' → ' + (cap + 1) + '）</button>';
-    } else if (canAd && propLeft <= 0) {
-      rescueBtn =
-        '<button class="btn ghost" data-action="lose-prop-ad">' +
-        '📺 看广告补充道具</button>';
-    } else if (canAd) {
-      rescueBtn =
-        '<button class="btn ghost" data-action="lose-slot-ad" disabled>' +
-        '卡槽已满 ' + SLOT_TOTAL + ' 格</button>';
+        '📺 看广告解锁卡槽</button>';
     }
 
     // 失败原因细分，给更有用的建议
@@ -1786,12 +1775,12 @@
             state.over = false;
             renderSlot();
             updateHud();
-            toast('卡槽扩到 ' + cap + ' 格，继续！');
+            toast('已解锁一格卡槽，继续！');
             checkGameState();
           } else {
             renderSlot();
             updateHud();
-            toast('卡槽扩到 ' + cap + ' 格');
+            toast('已解锁一格卡槽');
           }
         });
         break;
@@ -1804,7 +1793,7 @@
           break;
         }
         hideOverlay();
-        playAd('观看广告解锁一格卡槽', () => {
+        playAd('观看广告解锁卡槽', () => {
           const cap = slotCapacity();
           if (cap >= SLOT_TOTAL) return; // 极端情况下再次兜底
           state.slotUnlockedCount = Math.min(SLOT_AD.length, state.slotUnlockedCount + 1);
@@ -1813,24 +1802,7 @@
           state.over = false;
           renderSlot();
           updateHud();
-          toast('卡槽扩到 ' + slotCapacity() + ' 格，继续！');
-          checkGameState();
-        });
-        break;
-      }
-
-      /* 卡槽已满配时的替代救援：补充道具 */
-      case 'lose-prop-ad': {
-        hideOverlay();
-        playAd('观看广告补充道具', () => {
-          state.props.undo += 1;
-          state.props.remove += 1;
-          renderProps();
-          state.over = false;
-          Sound.unlockSlot();
-          renderSlot();
-          updateHud();
-          toast('道具已补充，继续！');
+          toast('已解锁一格卡槽，继续！');
           checkGameState();
         });
         break;
