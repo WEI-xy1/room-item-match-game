@@ -887,3 +887,107 @@
 .r3-node.just-on {
   animation: r3Pop 0.75s cubic-bezier(0.2, 1.35, 0.5, 1);
 }
+
+/* =========================================================================
+ * 开发者数据面板（?dev=1 才可见）
+ * ========================================================================= */
+
+.dev-sheet {
+  max-width: 360px;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.dev-note {
+  font-size: 10.5px !important;
+  color: #ab8d73 !important;
+  margin: 0 0 12px !important;
+}
+
+.dev-cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.dev-card {
+  background: linear-gradient(180deg, #fff8ec, #ffeedd);
+  border: 1px solid rgba(220, 190, 160, 0.7);
+  border-radius: 10px;
+  padding: 8px 3px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.dev-card b {
+  font-size: 16px;
+  color: #d9602f;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.dev-card span {
+  font-size: 8.5px;
+  color: #a0866a;
+  white-space: nowrap;
+}
+
+.dev-h4 {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  color: #6b5340;
+  text-align: left;
+  font-weight: 800;
+}
+
+.dev-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.5px;
+  margin-bottom: 12px;
+}
+
+.dev-table th {
+  background: #faeedd;
+  color: #7a5a40;
+  font-weight: 700;
+  padding: 5px 2px;
+  border: 1px solid rgba(220, 195, 170, 0.8);
+}
+
+.dev-table td {
+  padding: 4px 2px;
+  text-align: center;
+  border: 1px solid rgba(220, 195, 170, 0.6);
+  color: #5f4632;
+}
+
+.dev-table td:first-child {
+  font-weight: 700;
+  color: #8a5a2b;
+}
+
+.dev-empty {
+  font-size: 11px !important;
+  color: #b09a84 !important;
+  text-align: center;
+  padding: 14px 0 !important;
+}
+
+.dev-actions {
+  display: flex;
+  gap: 7px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.dev-actions .btn {
+  flex: 1;
+  padding: 11px 8px;
+  font-size: 12.5px;
+}

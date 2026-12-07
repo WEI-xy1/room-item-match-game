@@ -27,6 +27,19 @@
   const SLOT_FREE = 7; // 默认开放 7 格
   const SLOT_AD = [7, 8]; // 需要看广告解锁的格子（0 基下标）
 
+  /**
+   * 开发者模式：URL 带 ?dev=1 时开启。
+   * 开启后设置页会多出「本机数据」入口，可以看埋点统计。
+   * 普通玩家看不到这个入口。
+   */
+  const DEV_MODE = (function () {
+    try {
+      return new URLSearchParams(location.search).get('dev') === '1';
+    } catch (e) {
+      return false;
+    }
+  })();
+
   /** 道具初始次数 */
   const PROP_INIT = { undo: 1, remove: 1, shuffle: 1, hint: 1 };
 
@@ -539,6 +552,16 @@
 
     Store.state.stats.plays++;
 
+    // 埋点：进入关卡
+    if (window.Analytics) {
+      Analytics.track('level_start', {
+        level: level,
+        sid: Analytics.session(),
+        types: cfg.types,
+        tiles: cfg.tiles
+      });
+    }
+
     // 先切屏，再布局（需要真实尺寸）
     const room = roomOf(level);
     $('#levelName').textContent = '第 ' + level + ' 关';
@@ -1044,6 +1067,15 @@
       return;
     }
 
+    // 埋点：使用道具
+    if (window.Analytics) {
+      Analytics.track('prop_use', {
+        level: state.level,
+        sid: Analytics.session(),
+        prop: kind
+      });
+    }
+
     if (kind === 'undo') return doUndo();
     if (kind === 'remove') return doRemove();
     if (kind === 'shuffle') return doShuffle();
@@ -1202,6 +1234,15 @@
     Store.state.stats.ads++;
     Store.save();
 
+    // 埋点：广告开始
+    if (window.Analytics) {
+      Analytics.track('ad_show', {
+        level: state.level,
+        sid: Analytics.session(),
+        reason: reason || ''
+      });
+    }
+
     let left = AD_SECONDS;
     const ov = showOverlay(
       '<div class="ad-wrap">' +
@@ -1231,6 +1272,14 @@
       if (left <= 0) {
         clearInterval(timer);
         ov.close();
+        // 埋点：广告看完
+        if (window.Analytics) {
+          Analytics.track('ad_complete', {
+            level: state.level,
+            sid: Analytics.session(),
+            reason: reason || ''
+          });
+        }
         setTimeout(() => onDone && onDone(), 180);
       }
     }, 1000);
@@ -1239,6 +1288,14 @@
     adAbort = () => {
       clearInterval(timer);
       ov.close();
+      // 埋点：广告中途关闭——这个比例很关键，太高说明广告体验差
+      if (window.Analytics) {
+        Analytics.track('ad_abort', {
+          level: state.level,
+          sid: Analytics.session(),
+          reason: reason || ''
+        });
+      }
       toast('已跳过广告');
     };
   }
@@ -1298,6 +1355,19 @@
 
     const reward = stars * COIN_PER_STAR + (state.maxCombo >= 3 ? 10 : 0);
     const rec = Store.recordWin(level, stars, reward);
+
+    // 埋点：通关
+    if (window.Analytics) {
+      Analytics.track('level_win', {
+        level: level,
+        sid: Analytics.session(),
+        secs: secs,
+        stars: stars,
+        combo: state.maxCombo,
+        slotUsed: state.slot.length,
+        cap: slotCapacity()
+      });
+    }
 
     Sound.win();
     haptic([18, 40, 18]);
@@ -1430,6 +1500,18 @@
     const remain = state.items.filter((it) => it.alive).length;
     const cap = slotCapacity();
     const canAd = state.screen === 'game';
+
+    // 埋点：失败（记录原因与卡槽状态，方便判断是不是卡槽不够）
+    if (window.Analytics) {
+      Analytics.track('level_lose', {
+        level: state.level,
+        sid: Analytics.session(),
+        reason: reason,
+        cap: cap,
+        remain: remain,
+        secs: Math.max(1, Math.round((Date.now() - state.startedAt) / 1000))
+      });
+    }
     const slotFull = cap >= SLOT_TOTAL;         // 卡槽已到 9 格上限
 
     // 只有「还有卡槽可解锁」时才展示扩容按钮。
@@ -1519,6 +1601,11 @@
         '<span>ℹ️ 关于本游戏</span><span class="legal-arrow">›</span></div>' +
         '<div class="legal-row" data-action="terms">' +
         '<span>📄 用户协议</span><span class="legal-arrow">›</span></div>' +
+        // 开发者自查数据面板：只在带 ?dev=1 时出现，普通玩家看不到
+        (DEV_MODE
+          ? '<div class="legal-row" data-action="devstats">' +
+            '<span>📊 本机数据（开发者）</span><span class="legal-arrow">›</span></div>'
+          : '') +
         '</div>' +
         '<p class="ai-notice">本游戏部分美术素材由 AI 辅助生成，已做人工审核与修改。</p>' +
         '<div class="pop-actions">' +
@@ -1527,6 +1614,96 @@
         '</div>' +
         '</div>'
     );
+  }
+
+  /* ---------- 开发者数据面板 ---------- */
+
+  function showDevStats() {
+    if (!window.Analytics) {
+      toast('埋点模块未加载');
+      return;
+    }
+
+    const s = Analytics.summary();
+    const rates = Analytics.passRates();
+
+    // 关卡漏斗：把进入 / 通关 / 失败并列出来
+    const levelSet = new Set();
+    Object.keys(s.levelStart).forEach((k) => levelSet.add(Number(k)));
+    Object.keys(s.levelWin).forEach((k) => levelSet.add(Number(k)));
+    Object.keys(s.levelLose).forEach((k) => levelSet.add(Number(k)));
+    const levels = Array.from(levelSet).sort((a, b) => a - b).slice(0, 12);
+
+    let funnel = '';
+    if (!levels.length) {
+      funnel = '<p class="dev-empty">还没有对局数据。先去玩几局再回来看。</p>';
+    } else {
+      funnel = '<table class="dev-table"><thead><tr>' +
+        '<th>关卡</th><th>进入</th><th>通关</th><th>失败</th><th>通过率</th>' +
+        '</tr></thead><tbody>';
+      for (const lv of levels) {
+        const st = s.levelStart[lv] || 0;
+        const w = s.levelWin[lv] || 0;
+        const l = s.levelLose[lv] || 0;
+        const rate = w + l ? Math.round((w / (w + l)) * 100) : 0;
+        funnel += '<tr><td>' + lv + '</td><td>' + st + '</td><td>' + w +
+          '</td><td>' + l + '</td><td>' + rate + '%</td></tr>';
+      }
+      funnel += '</tbody></table>';
+    }
+
+    // 广告完成率
+    const adRate = s.adWatch ? Math.round((s.adComplete / s.adWatch) * 100) : 0;
+
+    const html =
+      '<div class="pop dev-sheet">' +
+        '<h3>本机数据</h3>' +
+        '<p class="dev-note">以下数据只存在这台设备上，不会上传。</p>' +
+
+        '<div class="dev-cards">' +
+          '<div class="dev-card"><b>' + s.total + '</b><span>事件总数</span></div>' +
+          '<div class="dev-card"><b>' + s.sessions + '</b><span>对局会话</span></div>' +
+          '<div class="dev-card"><b>' + s.adWatch + '</b><span>广告次数</span></div>' +
+          '<div class="dev-card"><b>' + adRate + '%</b><span>广告看完率</span></div>' +
+        '</div>' +
+
+        '<h4 class="dev-h4">关卡漏斗</h4>' +
+        funnel +
+
+        '<div class="dev-actions">' +
+          '<button class="btn ghost" data-action="dev-export">导出 JSON</button>' +
+          '<button class="btn ghost danger" data-action="dev-clear">清空数据</button>' +
+          '<button class="btn primary" data-action="back-settings">返回</button>' +
+        '</div>' +
+      '</div>';
+
+    showOverlay(html, { sticky: true });
+  }
+
+  /** 导出埋点数据为 JSON 文件 */
+  function exportDevData() {
+    try {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        summary: Analytics.summary(),
+        passRates: Analytics.passRates(),
+        raw: JSON.parse(localStorage.getItem('room_item_match_events_v1') || '[]')
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: 'application/json'
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'room-item-match-stats-' + Date.now() + '.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      toast('已导出 JSON');
+    } catch (e) {
+      toast('导出失败');
+    }
   }
 
   /* ---------- 关于 / 用户协议 ---------- */
@@ -1828,6 +2005,22 @@
         showSettings();
         break;
 
+      case 'devstats':
+        Sound.click();
+        showDevStats();
+        break;
+
+      case 'dev-export':
+        Sound.click();
+        exportDevData();
+        break;
+
+      case 'dev-clear':
+        if (window.Analytics) Analytics.clear();
+        hideOverlay();
+        toast('埋点数据已清空');
+        break;
+
       case 'toggle-sound':
         Store.state.sound = !Store.state.sound;
         Store.save();
@@ -1924,6 +2117,7 @@
     winLevel: winLevel,
     loseLevel: loseLevel,
     renderProps: renderProps,
+    useProp: useProp,
     showRoom: showRoom,
     roomClearedCount: roomClearedCount,
     renderMap: renderMap

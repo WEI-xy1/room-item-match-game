@@ -33,3 +33,6 @@ venv/
 # 但调试过程中产生的临时截图不保留。
 preview/debug-*.png
 preview/tmp-*.png
+
+# ---- H5 打包产物（可重新生成）----
+dist-h5/

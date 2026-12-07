@@ -6,6 +6,12 @@
   <meta name="theme-color" content="#fdf6ec" />
   <meta name="description" content="房间物品消消乐：点击房间里的物品，三个相同自动消除，卡槽满了就失败。" />
   <title>房间物品消消乐</title>
+  <!-- 社交平台分享卡片（微信 / 抖音 / QQ 预览时显示） -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="房间物品消消乐" />
+  <meta property="og:description" content="把乱糟糟的房间，一件件收拾干净。堆叠三消 · 30 关 · 每 3 关一个房间。" />
+  <meta property="og:image" content="preview/game-1.png" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧺</text></svg>" />
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/room3d.css" />
@@ -45,6 +51,12 @@
         </div>
 
         <p class="home-hint" id="homeProgress">进度保存在本机</p>
+
+        <!-- 适龄提示：国内上架必需 -->
+        <div class="age-rating">
+          <span class="age-badge">8+</span>
+          <span class="age-text">适龄提示：本游戏适合 8 岁以上用户</span>
+        </div>
       </div>
 
       <button class="corner-btn" data-action="settings" aria-label="设置">⚙️</button>
@@ -133,6 +145,7 @@
   <script src="js/scenery.js"></script>
   <script src="js/furniture.js"></script>
   <script src="js/room3d.js"></script>
+  <script src="js/analytics.js"></script>
   <script src="js/sound.js"></script>
   <script src="js/store.js"></script>
   <script src="js/app.js"></script>

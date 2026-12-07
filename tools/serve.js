@@ -12,7 +12,9 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const ROOT = path.join(__dirname, '..');
+const ROOT = process.env.SERVE_ROOT
+  ? path.resolve(process.env.SERVE_ROOT)
+  : path.join(__dirname, '..');
 const PORT = Number(process.argv[2] || process.env.PORT || 8000);
 
 const MIME = {
@@ -40,7 +42,11 @@ function safeJoin(root, urlPath) {
 }
 
 const server = http.createServer((req, res) => {
-  let target = safeJoin(ROOT, req.url === '/' ? '/index.html' : req.url);
+  // 先取出纯路径（去掉 ?query 和 #hash），再判断是不是根路径
+  const pathname = decodeURIComponent((req.url || '/').split('?')[0].split('#')[0]);
+  const urlPath = pathname === '/' || pathname === '' ? '/index.html' : pathname;
+
+  let target = safeJoin(ROOT, urlPath);
   if (!target) {
     res.writeHead(403);
     res.end('Forbidden');
