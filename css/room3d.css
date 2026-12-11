@@ -1,0 +1,993 @@
+/* =========================================================================
+ * 3D 房间展示
+ * -------------------------------------------------------------------------
+ * 用 CSS 3D 搭一个"前面敞开的盒子"：地板 + 后墙 + 左右墙。
+ * 家具做成 billboard（反向旋转）始终正对镜头。
+ *
+ * 几何约定 —— 场景是一个 W×H 的平面，坐标原点在左上角：
+ *   每个面先摆到 left:0/top:0，再用 translate + rotate 到目标位置。
+ *   盒子的地面高度 y = H，后墙在 z = -D/2，左右墙在 x = 0 / x = W。
+ * ========================================================================= */
+
+.r3-stage {
+  position: relative;
+  width: 100%;
+  height: 320px;
+  perspective: 1000px;
+  perspective-origin: 50% 40%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse 72% 62% at 50% 44%, #ffffff 0%, rgba(255, 255, 255, 0.5) 42%, rgba(255, 255, 255, 0) 74%),
+    linear-gradient(180deg, #fdfaf5 0%, #f7f1e8 100%);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.r3-stage:active {
+  cursor: grabbing;
+}
+
+.r3-scene {
+  position: relative;
+  width: var(--W);
+  height: var(--H);
+  transform-style: preserve-3d;
+  /* 抬高一点再俯视，能看到地面且不压扁 */
+  transform:
+    translateY(-10px)
+    rotateX(15deg)
+    rotateY(var(--rot, -24deg));
+  transition: transform 0.06s linear;
+  will-change: transform;
+}
+
+.r3-stage.dragging .r3-scene {
+  transition: none;
+}
+
+/* ---------- 四个面 ---------- */
+.r3-face {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-style: preserve-3d;
+  backface-visibility: visible;
+}
+
+/* 后墙：中心正好在场景中心，只需推到 z = -D/2 */
+.r3-back {
+  width: var(--W);
+  height: var(--H);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.4) 0 1px, transparent 1px 36px),
+    linear-gradient(180deg, var(--wall) 0%, var(--wall-alt) 100%);
+  transform: translateZ(calc(var(--D) / -2));
+  border-radius: 2px;
+  box-shadow: inset 0 -40px 60px rgba(90, 60, 40, 0.14);
+}
+
+/* 后墙踢脚线 */
+.r3-back::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 9px;
+  background: var(--floor-alt);
+  opacity: 0.75;
+  border-top: 2px solid rgba(255, 255, 255, 0.5);
+}
+
+/* 地板：中心先挪到墙脚 (W/2, H)，再放平 */
+.r3-floor {
+  width: var(--W);
+  height: var(--D);
+  background:
+    repeating-linear-gradient(90deg, rgba(90, 60, 40, 0.055) 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(0deg, rgba(90, 60, 40, 0.045) 0 1px, transparent 1px 44px),
+    linear-gradient(180deg, var(--floor-alt) 0%, var(--floor) 100%);
+  transform: translateY(calc(var(--H) - var(--D) / 2)) rotateX(90deg);
+  border-radius: 2px;
+  box-shadow: inset 0 0 60px rgba(90, 60, 40, 0.16);
+}
+
+/* 左墙：中心挪到 x = 0，再立起来朝内 */
+.r3-left {
+  width: var(--D);
+  height: var(--H);
+  background: linear-gradient(180deg, var(--wall-alt) 0%, var(--wall) 100%);
+  transform: translateX(calc(var(--D) / -2)) rotateY(90deg);
+  opacity: 0.94;
+  box-shadow: inset -26px 0 46px rgba(90, 60, 40, 0.11);
+}
+
+/* 右墙：中心挪到 x = W，立起来朝内（法线朝 -x） */
+.r3-right {
+  width: var(--D);
+  height: var(--H);
+  background: linear-gradient(180deg, var(--wall) 0%, var(--wall-alt) 100%);
+  transform: translateX(calc(var(--W) - var(--D) / 2)) rotateY(-90deg);
+  opacity: 0.86;
+  box-shadow: inset 26px 0 52px rgba(90, 60, 40, 0.16);
+}
+
+/* 地面地毯（贴在木地板上） */
+.r3-rug {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--W) * 0.62);
+  height: calc(var(--D) * 0.5);
+  margin-left: calc(var(--W) * -0.31);
+  margin-top: calc(var(--D) * -0.25);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.18) 70%, transparent 78%);
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  transform: translateY(calc(var(--H) - 2px)) rotateX(90deg) translateY(24px);
+  pointer-events: none;
+}
+
+/* ---------- 家具（billboard） ---------- */
+.r3-group {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  /* 站到地面上：从场景中心移到 (fx, H, fz) */
+  transform: translate3d(var(--fx), calc(var(--H) / 2 - 2px), var(--fz));
+}
+
+.r3-billboard {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  /* 抵消场景旋转，让家具始终面向镜头（只做朝向，不做位移） */
+  transform: translateX(-50%) rotateY(calc(var(--rot, -24deg) * -1)) rotateX(-15deg);
+  transform-origin: bottom center;
+  transition: opacity 0.35s, filter 0.35s;
+}
+
+.r3-item {
+  width: 58px;
+  height: 58px;
+  border-radius: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 31px;
+  line-height: 1;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 8px 18px rgba(90, 60, 40, 0.3), 0 2px 0 rgba(255, 255, 255, 0.6) inset;
+  transition: transform 0.35s cubic-bezier(0.2, 1.6, 0.5, 1), filter 0.35s, opacity 0.35s;
+}
+
+.r3-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #5c4230;
+  background: rgba(255, 255, 255, 0.9);
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 2px 5px rgba(90, 60, 40, 0.16);
+  transition: opacity 0.35s, color 0.35s;
+}
+
+/* 已解锁 */
+.r3-group.on .r3-item {
+  background: linear-gradient(160deg, #ffffff 0%, var(--furn-bg, #fff2dd) 100%);
+  opacity: 1;
+}
+
+.r3-group.on .r3-pad {
+  opacity: 0.35;
+}
+
+/* 未解锁：灰、淡、缩小 */
+.r3-group.off .r3-item {
+  filter: grayscale(1) brightness(1.1);
+  opacity: 0.3;
+  background: #d5cfc7;
+  box-shadow: none;
+  transform: scale(0.8);
+}
+
+.r3-group.off .r3-label {
+  opacity: 0.4;
+  color: #8d8074;
+}
+
+/* 地面投影盘 —— 贴在木地板上，用扁椭圆表现"家具站住了" */
+.r3-pad {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 66px;
+  height: 20px;
+  margin-left: -33px;
+  margin-bottom: -6px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(90, 60, 40, 0.42), rgba(90, 60, 40, 0) 72%);
+  transform: rotateX(90deg) translateZ(1px);
+  transform-origin: center;
+  opacity: 0.55;
+  transition: opacity 0.35s;
+}
+
+.r3-group.off .r3-pad {
+  opacity: 0.2;
+}
+
+/* 后墙上的装饰（踢脚线上方的一条柔和渐变，暗示墙裙） */
+.r3-back::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 9px;
+  height: 68px;
+  background: linear-gradient(0deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+
+/* 解锁入场动画 */
+@keyframes r3Pop {
+  0% {
+    transform: scale(0.35) translateY(14px);
+    opacity: 0;
+    filter: grayscale(1) brightness(1.3);
+  }
+  60% {
+    transform: scale(1.14) translateY(-8px);
+    opacity: 1;
+    filter: grayscale(0) brightness(1);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.r3-group.just-on .r3-item {
+  animation: r3Pop 0.7s cubic-bezier(0.2, 1.4, 0.5, 1);
+}
+
+/* ---------- 拼图进度 ---------- */
+.puzzle-bar {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.puzzle-piece {
+  position: relative;
+  flex: 1 1 0;
+  max-width: 94px;
+  padding: 9px 4px 8px;
+  border-radius: 12px;
+  border: 2px dashed rgba(200, 178, 155, 0.9);
+  background: rgba(232, 226, 216, 0.55);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: all 0.3s;
+}
+
+.puzzle-piece .pp-num {
+  font-size: 15px;
+  font-weight: 900;
+  color: #b3a394;
+  line-height: 1.1;
+}
+
+.puzzle-piece .pp-txt {
+  font-size: 9px;
+  color: #b3a394;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+
+.puzzle-piece.on {
+  border-style: solid;
+  border-color: rgba(255, 168, 76, 0.95);
+  background: linear-gradient(180deg, #fff3dd, #ffe4c2);
+  box-shadow: 0 3px 0 rgba(230, 160, 80, 0.3);
+  animation: pieceOn 0.5s cubic-bezier(0.2, 1.6, 0.5, 1);
+}
+
+.puzzle-piece.on .pp-num {
+  color: #d9602f;
+}
+
+.puzzle-piece.on .pp-txt {
+  color: #b06a18;
+  font-weight: 700;
+}
+
+@keyframes pieceOn {
+  0% {
+    transform: scale(0.85);
+  }
+  60% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* ---------- 房间卡片（地图入口） ---------- */
+.room-entry {
+  /* 横跨整行：它是房间的分组头，不能挤进某一列 */
+  grid-column: 1 / -1;
+  position: relative;
+  margin: 2px 0 6px;
+  padding: 9px 12px;
+  border-radius: 13px;
+  border: 1.5px solid rgba(215, 190, 165, 0.9);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(255, 246, 232, 0.9));
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+  width: 100%;
+  min-height: 56px;
+  box-shadow: 0 2px 0 rgba(180, 140, 110, 0.12);
+  transition: transform 0.09s, box-shadow 0.09s;
+}
+
+.room-entry:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.room-entry .re-thumb {
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+  background: var(--thumb-bg, #f0e8ff);
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 -3px 8px rgba(90, 60, 40, 0.08);
+}
+
+.room-entry .re-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.room-entry .re-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #5c4230;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.room-entry .re-pips {
+  display: flex;
+  gap: 3px;
+}
+
+.room-entry .re-pip {
+  width: 16px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(205, 190, 175, 0.7);
+  transition: background 0.3s;
+}
+
+.room-entry .re-pip.on {
+  background: linear-gradient(90deg, #ffc57e, #ff9445);
+}
+
+.room-entry .re-go {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 800;
+  color: #c07a2c;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.room-entry.locked {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.room-entry.locked .re-go {
+  color: #a89a8c;
+}
+
+/* ---------- 房间详情浮层 ---------- */
+.room-sheet {
+  max-width: 352px;
+  padding: 20px 18px 18px;
+}
+
+.room-sheet h3 {
+  margin: 0 0 3px;
+}
+
+.room-sheet .rs-sub {
+  font-size: 11px;
+  color: #a0866a;
+  margin: 0 0 6px;
+}
+
+.rs-hint {
+  font-size: 10px;
+  color: #b09a84;
+  margin-top: 9px;
+  text-align: center;
+}
+
+.rs-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 13px;
+}
+
+.rs-actions .btn {
+  flex: 1;
+}
+
+/* ---------- 结算里的房间拼图进度 ---------- */
+.win-puzzle {
+  margin: 12px 0 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.win-puzzle .wp-title {
+  font-size: 10.5px;
+  color: #a0866a;
+  margin-bottom: 7px;
+  letter-spacing: 0.3px;
+}
+
+.win-puzzle .puzzle-bar {
+  margin-top: 0;
+  gap: 6px;
+}
+
+.win-puzzle .puzzle-piece {
+  padding: 6px 3px 5px;
+  border-radius: 9px;
+}
+
+.win-puzzle .puzzle-piece .pp-num {
+  font-size: 12px;
+}
+
+.win-puzzle .puzzle-piece .pp-txt {
+  font-size: 8px;
+}
+
+/* =========================================================================
+ * 关于 / 用户协议 / AI 标识
+ * ========================================================================= */
+
+.legal-box {
+  margin: 12px 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.legal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  color: #5f4632;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.6);
+  transition: background 0.15s;
+}
+
+.legal-row + .legal-row {
+  border-top: 1px solid var(--line);
+}
+
+.legal-row:active {
+  background: rgba(255, 240, 220, 0.9);
+}
+
+.legal-arrow {
+  color: #b8a08a;
+  font-size: 17px;
+  line-height: 1;
+}
+
+.ai-notice {
+  margin: 10px 2px 0 !important;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(242, 238, 230, 0.85);
+  border-left: 3px solid rgba(180, 160, 140, 0.6);
+  font-size: 10.5px !important;
+  line-height: 1.55 !important;
+  color: #8d7a66 !important;
+  text-align: left;
+}
+
+.about-sheet {
+  max-width: 332px;
+}
+
+.about-ver {
+  font-size: 11px !important;
+  color: #ab8d73 !important;
+  margin: 0 0 10px !important;
+}
+
+.about-list {
+  text-align: left;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+}
+
+.about-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 2px;
+  font-size: 12px;
+}
+
+.about-row span {
+  color: #a0866a;
+}
+
+.about-row b {
+  color: #5c4230;
+  font-weight: 700;
+}
+
+.ai-block {
+  margin-top: 14px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f7f3ec, #f2ece2);
+  border: 1px solid rgba(205, 188, 168, 0.7);
+  text-align: left;
+}
+
+.ai-block-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #6b5340;
+  margin-bottom: 6px;
+}
+
+.ai-block p {
+  margin: 0 0 5px !important;
+  font-size: 11.5px !important;
+  line-height: 1.65 !important;
+  color: #7d6551 !important;
+}
+
+.ai-block p.ai-sub {
+  font-size: 10.5px !important;
+  color: #9c8871 !important;
+  margin-bottom: 0 !important;
+}
+
+.terms-sheet {
+  max-width: 362px;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 18px 16px;
+}
+
+.terms-body {
+  flex: 1;
+  overflow-y: auto;
+  text-align: left;
+  padding: 4px 2px 2px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.terms-body::-webkit-scrollbar {
+  width: 3px;
+}
+
+.terms-body::-webkit-scrollbar-thumb {
+  background: rgba(190, 170, 150, 0.5);
+  border-radius: 3px;
+}
+
+.terms-updated {
+  font-size: 10.5px !important;
+  color: #ab8d73 !important;
+  margin-bottom: 10px !important;
+}
+
+.terms-body h4 {
+  margin: 13px 0 4px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #5a4130;
+  letter-spacing: 0.2px;
+}
+
+.terms-body h4:first-of-type {
+  margin-top: 0;
+}
+
+.terms-body p {
+  margin: 0 0 6px !important;
+  font-size: 11.5px !important;
+  line-height: 1.72 !important;
+  color: #7d6551 !important;
+}
+
+.terms-body b {
+  color: #a35a2a;
+}
+
+/* ---------- 房间完成庆祝页 ---------- */
+.room-complete {
+  position: relative;
+  max-width: 352px;
+}
+
+.room-complete .rc-badge {
+  display: inline-block;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffd89b, #ffb74d);
+  color: #7a4a10;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  margin-bottom: 6px;
+  box-shadow: 0 2px 8px rgba(230, 160, 60, 0.35);
+}
+
+.room-complete h3 {
+  margin: 0 0 2px;
+}
+
+.room-complete .rc-stars {
+  font-size: 22px;
+  margin: 4px 0 2px;
+}
+
+.room-complete .rc-stats {
+  display: flex;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+  border-bottom: none;
+}
+
+.room-complete .rc-stats b {
+  font-size: 14px;
+}
+
+.room-complete .rc-stats span {
+  font-size: 9.5px;
+}
+
+.room-complete .win-rays {
+  position: absolute;
+  inset: -40% -20% auto -20%;
+  height: 62%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(255, 214, 130, 0.4) 0deg 12deg,
+    transparent 12deg 30deg,
+    rgba(255, 214, 130, 0.32) 30deg 42deg,
+    transparent 42deg 60deg,
+    rgba(255, 214, 130, 0.4) 60deg 72deg,
+    transparent 72deg 90deg,
+    rgba(255, 214, 130, 0.32) 90deg 102deg,
+    transparent 102deg 120deg,
+    rgba(255, 214, 130, 0.4) 120deg 132deg,
+    transparent 132deg 150deg,
+    rgba(255, 214, 130, 0.32) 150deg 162deg,
+    transparent 162deg 180deg
+  );
+  filter: blur(5px);
+  pointer-events: none;
+  opacity: 0.55;
+  animation: raysSpin 22s linear infinite;
+}
+
+@keyframes raysSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* =========================================================================
+ * 3D 房间（精装修版）
+ * -------------------------------------------------------------------------
+ * 家具本体是内联 SVG，这里只负责「未解锁」的灰化与入场动画。
+ * 几何位置由 JS 内联 style 控制，CSS 不参与布局，避免版本冲突。
+ * ========================================================================= */
+
+/* 已解锁：正常显示 */
+.r3-node.on .r3-bb {
+  transition: opacity 0.35s, filter 0.35s, transform 0.35s;
+}
+
+/* 未解锁：灰化 + 淡化 + 轻微缩小，保留轮廓形成"拼图待补"感 */
+.r3-node.off .r3-bb {
+  filter: grayscale(1) brightness(1.14) contrast(0.86);
+  opacity: 0.26;
+  transform: rotateY(calc(var(--rot, -22deg) * -1)) rotateX(-12deg) scale(0.92);
+  transform-origin: bottom center;
+  transition: opacity 0.35s, filter 0.35s, transform 0.35s;
+}
+
+.r3-node.off .r3-shadow {
+  opacity: 0.2;
+}
+
+/* 墙上的装饰不参与灰化（窗帘、挂画等始终显示） */
+.r3-node.decor .r3-bb,
+.r3-node.extra .r3-bb {
+  opacity: 1;
+  filter: none;
+}
+
+/* 新解锁的家具：弹出 + 闪光 */
+@keyframes r3Unlock {
+  0% {
+    opacity: 0;
+    transform: rotateY(calc(var(--rot, -22deg) * -1)) rotateX(-12deg) scale(0.6) translateY(16px);
+    filter: grayscale(1) brightness(1.4);
+  }
+  55% {
+    opacity: 1;
+    transform: rotateY(calc(var(--rot, -22deg) * -1)) rotateX(-12deg) scale(1.1) translateY(-8px);
+    filter: grayscale(0) brightness(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(calc(var(--rot, -22deg) * -1)) rotateX(-12deg) scale(1) translateY(0);
+    filter: none;
+  }
+}
+
+.r3-node.just-on .r3-bb {
+  animation: r3Unlock 0.78s cubic-bezier(0.2, 1.35, 0.5, 1);
+}
+
+/* 解锁瞬间的光晕 */
+@keyframes r3Flash {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+
+.r3-node.just-on::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 80px;
+  height: 80px;
+  margin-left: -40px;
+  margin-bottom: -30px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 226, 150, 0.9), rgba(255, 226, 150, 0) 70%);
+  animation: r3Flash 0.85s ease-out forwards;
+  pointer-events: none;
+  transform: rotateX(90deg);
+}
+
+/* =========================================================================
+ * 3D 房间（投影渲染版）
+ * -------------------------------------------------------------------------
+ * 房间由 JS 计算透视投影后输出 SVG，这里只负责容器与解锁态。
+ * ========================================================================= */
+.r3-stage {
+  position: relative;
+  width: 100%;
+  height: 300px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fbf7f0 0%, #f2eade 100%);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.r3-stage:active {
+  cursor: grabbing;
+}
+
+.r3-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 已解锁：正常 */
+.r3-node.on {
+  transition: opacity 0.35s, filter 0.35s;
+}
+
+/* 未解锁：灰化 + 淡化，但保留轮廓形成"待拼"感 */
+.r3-node.off {
+  filter: grayscale(1) brightness(1.12);
+  opacity: 0.28;
+  transition: opacity 0.35s, filter 0.35s;
+}
+
+/* 墙面装饰不参与灰化 */
+.r3-node.wall.off {
+  opacity: 0.55;
+}
+
+/* 解锁瞬间：弹一下 */
+@keyframes r3Pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+    filter: grayscale(1) brightness(1.5);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.1);
+    filter: grayscale(0) brightness(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: none;
+  }
+}
+
+.r3-node.just-on {
+  animation: r3Pop 0.75s cubic-bezier(0.2, 1.35, 0.5, 1);
+}
+
+/* =========================================================================
+ * 开发者数据面板（?dev=1 才可见）
+ * ========================================================================= */
+
+.dev-sheet {
+  max-width: 360px;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.dev-note {
+  font-size: 10.5px !important;
+  color: #ab8d73 !important;
+  margin: 0 0 12px !important;
+}
+
+.dev-cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.dev-card {
+  background: linear-gradient(180deg, #fff8ec, #ffeedd);
+  border: 1px solid rgba(220, 190, 160, 0.7);
+  border-radius: 10px;
+  padding: 8px 3px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.dev-card b {
+  font-size: 16px;
+  color: #d9602f;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.dev-card span {
+  font-size: 8.5px;
+  color: #a0866a;
+  white-space: nowrap;
+}
+
+.dev-h4 {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  color: #6b5340;
+  text-align: left;
+  font-weight: 800;
+}
+
+.dev-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.5px;
+  margin-bottom: 12px;
+}
+
+.dev-table th {
+  background: #faeedd;
+  color: #7a5a40;
+  font-weight: 700;
+  padding: 5px 2px;
+  border: 1px solid rgba(220, 195, 170, 0.8);
+}
+
+.dev-table td {
+  padding: 4px 2px;
+  text-align: center;
+  border: 1px solid rgba(220, 195, 170, 0.6);
+  color: #5f4632;
+}
+
+.dev-table td:first-child {
+  font-weight: 700;
+  color: #8a5a2b;
+}
+
+.dev-empty {
+  font-size: 11px !important;
+  color: #b09a84 !important;
+  text-align: center;
+  padding: 14px 0 !important;
+}
+
+.dev-actions {
+  display: flex;
+  gap: 7px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.dev-actions .btn {
+  flex: 1;
+  padding: 11px 8px;
+  font-size: 12.5px;
+}

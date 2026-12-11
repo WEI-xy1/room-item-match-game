@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#fdf6ec" />
+  <meta name="description" content="房间物品消消乐：点击房间里的物品，三个相同自动消除，卡槽满了就失败。" />
+  <title>房间物品消消乐</title>
+  <!-- 社交平台分享卡片（微信 / 抖音 / QQ 预览时显示） -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="房间物品消消乐" />
+  <meta property="og:description" content="把乱糟糟的房间，一件件收拾干净。堆叠三消 · 30 关 · 每 3 关一个房间。" />
+  <meta property="og:image" content="preview/game-1.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧺</text></svg>" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/room3d.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- ==================== 首页 ==================== -->
+    <section id="screen-home" class="screen active">
+      <div class="home-deco">
+        <span style="left:8%;top:12%;animation-delay:0s">🧸</span>
+        <span style="right:10%;top:16%;animation-delay:.8s">🪴</span>
+        <span style="left:12%;bottom:18%;animation-delay:1.5s">🗄️</span>
+        <span style="right:12%;bottom:22%;animation-delay:2.1s">🛋️</span>
+      </div>
+
+      <div class="home-body">
+        <div class="home-badge">堆叠三消 · 30 关</div>
+        <h1 class="home-title">
+          <span class="t1">房间物品</span>
+          <span class="t2">消消乐</span>
+        </h1>
+        <p class="home-sub">把乱糟糟的房间，一件件收拾干净</p>
+
+        <div class="home-art">
+          <div class="art-tile" style="--c:#ffd9e6">🧸</div>
+          <div class="art-tile" style="--c:#d7ecff">📚</div>
+          <div class="art-tile" style="--c:#e3f7d9">🪴</div>
+          <div class="art-tile" style="--c:#fff0bf">☕</div>
+          <div class="art-tile" style="--c:#e8dcff">🕯️</div>
+        </div>
+
+        <div class="home-actions">
+          <button class="btn primary big" data-action="play">
+            <span id="playBtnText">开始收拾</span>
+          </button>
+          <button class="btn ghost" data-action="howto">怎么玩</button>
+        </div>
+
+        <p class="home-hint" id="homeProgress">进度保存在本机</p>
+
+        <!-- 适龄提示：国内上架必需 -->
+        <div class="age-rating">
+          <span class="age-badge">8+</span>
+          <span class="age-text">适龄提示：本游戏适合 8 岁以上用户</span>
+        </div>
+      </div>
+
+      <button class="corner-btn" data-action="settings" aria-label="设置">⚙️</button>
+    </section>
+
+    <!-- ==================== 关卡地图 ==================== -->
+    <section id="screen-map" class="screen">
+      <header class="map-head">
+        <button class="icon-btn" data-action="home" aria-label="返回首页">←</button>
+        <div class="map-title">
+          <h2>选择房间</h2>
+          <small id="mapSub">已收拾 0 / 30</small>
+        </div>
+        <div class="coin-pill"><span>🪙</span><b id="coinCount">0</b></div>
+      </header>
+
+      <div id="levelGrid" class="level-grid"></div>
+
+      <div class="map-foot">
+        <span id="mapTip">每 3 关换一个房间 · 通过率逐关下降</span>
+      </div>
+    </section>
+
+    <!-- ==================== 游戏 ==================== -->
+    <section id="screen-game" class="screen">
+      <!-- 房间场景背景（每个房间一套，内联 SVG） -->
+      <div id="sceneBg" class="scene-bg" aria-hidden="true"></div>
+      <div class="scene-veil" aria-hidden="true"></div>
+
+      <header class="game-head">
+        <button class="icon-btn" data-action="map" aria-label="返回地图">←</button>
+        <div class="game-title">
+          <span id="levelName">第 1 关</span>
+          <small><b id="roomIcon">🛏️</b> <span id="roomName">卧室</span></small>
+        </div>
+        <button class="icon-btn" data-action="restart" aria-label="重玩本关">↻</button>
+      </header>
+
+      <div class="hud">
+        <div class="hud-row">
+          <span class="hud-label">收纳进度</span>
+          <div class="hud-track"><div id="progressFill" class="hud-fill"></div></div>
+          <span id="progressText" class="hud-num">0%</span>
+        </div>
+        <div class="hud-row hud-row-sub">
+          <span id="leftCount" class="hud-left">还剩 0 件</span>
+          <span id="comboTag" class="combo-tag"></span>
+        </div>
+      </div>
+
+      <div id="board" class="board"></div>
+
+      <div class="bottom">
+        <div class="tray-head">
+          <span class="tray-label">暂存卡槽</span>
+          <span id="slotWarn" class="slot-warn"></span>
+        </div>
+        <div id="tray" class="tray"></div>
+
+        <div class="props">
+          <button class="prop" data-action="prop" data-arg="undo">
+            <span class="ico">↩️</span><span class="lbl">撤销</span><b id="cnt-undo">1</b>
+          </button>
+          <button class="prop" data-action="prop" data-arg="remove">
+            <span class="ico">📤</span><span class="lbl">移出</span><b id="cnt-remove">1</b>
+          </button>
+          <button class="prop" data-action="prop" data-arg="shuffle">
+            <span class="ico">🔀</span><span class="lbl">洗牌</span><b id="cnt-shuffle">1</b>
+          </button>
+          <button class="prop" data-action="prop" data-arg="hint">
+            <span class="ico">💡</span><span class="lbl">提示</span><b id="cnt-hint">1</b>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 浮层 ==================== -->
+    <div id="fx" class="fx-layer"></div>
+    <div id="overlay" class="overlay"></div>
+    <div id="toast" class="toast"></div>
+  </div>
+
+  <script src="js/engine.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/levels.data.js"></script>
+  <script src="js/scenery.js"></script>
+  <script src="js/furniture.js"></script>
+  <script src="js/room3d.js"></script>
+  <script src="js/analytics.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
