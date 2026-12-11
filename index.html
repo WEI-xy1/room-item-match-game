@@ -57,6 +57,22 @@
           <span class="age-badge">8+</span>
           <span class="age-text">适龄提示：本游戏适合 8 岁以上用户</span>
         </div>
+
+        <!--
+          健康游戏忠告：抖音/微信小游戏上架的硬性要求（P0 驳回项）。
+          官方要求「全文登载 + 显著位置 + 不可秒关」，文案一字不能改。
+          来源：抖音小游戏内容规范 11.2
+        -->
+        <div class="health-tip">
+          <b class="health-title">健康游戏忠告</b>
+          <p class="health-body">
+            抵制不良游戏，拒绝盗版游戏。<br />
+            注意自我保护，谨防受骗上当。<br />
+            适度游戏益脑，沉迷游戏伤身。<br />
+            合理安排时间，享受健康生活。
+          </p>
+          <p class="health-cpr" id="cprLine">著作权登记号：登记中</p>
+        </div>
       </div>
 
       <button class="corner-btn" data-action="settings" aria-label="设置">⚙️</button>
@@ -101,6 +117,17 @@
           <div class="hud-track"><div id="progressFill" class="hud-fill"></div></div>
           <span id="progressText" class="hud-num">0%</span>
         </div>
+
+        <!-- 倒计时条：与收纳进度条分开，避免两个进度条叠在一起 -->
+        <div class="hud-row hud-row-time" id="timeRow">
+          <span class="hud-label">剩余时间</span>
+          <div class="hud-track hud-track-time">
+            <div id="timeFill" class="hud-fill hud-fill-time"></div>
+          </div>
+          <span id="timeText" class="hud-num hud-num-time">0:00</span>
+          <button class="time-add" id="timeAddBtn" data-action="time-add" aria-label="加时">＋</button>
+        </div>
+
         <div class="hud-row hud-row-sub">
           <span id="leftCount" class="hud-left">还剩 0 件</span>
           <span id="comboTag" class="combo-tag"></span>

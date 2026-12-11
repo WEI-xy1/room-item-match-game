@@ -67,8 +67,20 @@
     slotUnlockedCount: 0, // 本局通过广告额外解锁的格数（0~2）
     slotAdUsedThisLevel: false,
     pendingRoom: null, // 通关后待展示的房间 {idx, piece}
-    tutorialStep: 0
+    tutorialStep: 0,
+
+    /* ---- 倒计时 ---- */
+    timeLimit: 60,      // 本关总时长（秒）
+    timeLeft: 60,       // 剩余秒数（含加时）
+    timeBonus: 0,       // 加时累计（秒），用于统计
+    timeUp: false,      // 时间是否已耗尽
+    loseReason: ''      // 'slot' | 'time'，失败弹窗据此决定展示哪些救援按钮
   };
+
+  /* 倒计时计时器 */
+  let timeTicker = 0;
+  let timeDeadline = 0;   // 结束时间戳（毫秒），用时间戳而非计数保证精度
+  let timePaused = false;
 
   let toastTimer = null;
   let overlayCloser = null;
@@ -109,6 +121,10 @@
   /* ==================== 2. 页面与浮层 ==================== */
 
   function go(screen) {
+    // 离开游戏页时停表，避免在首页/地图上空跑计时器
+    if (state.screen === 'game' && screen !== 'game') {
+      stopTimer();
+    }
     state.screen = screen;
     $$('.screen').forEach((el) => {
       el.classList.toggle('active', el.id === 'screen-' + screen);
@@ -280,6 +296,15 @@
     if (coin) coin.textContent = String(store.coins);
   }
 
+  /** 刷新界面上的金币数字（地图页、首页都有一处） */
+  function updateCoinDisplay() {
+    const n = String(Store.state.coins || 0);
+    const a = $('#coinCount');
+    if (a) a.textContent = n;
+    const b = $('#coinNum');
+    if (b) b.textContent = n;
+  }
+
   /** 某个房间已通关的关卡数（0~3） */
   function roomClearedCount(roomIdx) {
     let n = 0;
@@ -389,6 +414,10 @@
    * 拖拽旋转房间。
    * 新渲染器是"按角度重画整张 SVG"，所以拖动时直接重绘即可——
    * 投影由 JS 计算，任何角度都保证墙面/地面/家具的遮挡关系正确。
+   *
+   * 重要：不能把 .r3-stage 元素整个替换掉。
+   * replaceWith 之后新元素身上没有事件监听，第一次拖动结束就再也拖不动了。
+   * 正确做法是保留同一个 .r3-stage 容器，只替换它内部的 SVG。
    */
   function bindRoomDrag(sheet, roomIdx, done) {
     const stage = sheet.querySelector('.r3-stage');
@@ -403,25 +432,27 @@
       roomRot = Math.max(-62, Math.min(62, deg));
       const room = Engine.ROOMS[roomIdx];
       if (!room) return;
+
+      // 容器不变，只换里面的 svg
       const html = Room3D.render(room.key, done, roomRot);
-      // 只替换舞台内部，保留浮层其他部分
       const tmp = document.createElement('div');
       tmp.innerHTML = html;
-      const fresh = tmp.firstElementChild;
-      if (fresh) {
-        stage.replaceWith(fresh);
-        currentStage = fresh;
+      const fresh = tmp.firstElementChild;      // 新的 .r3-stage
+      const newSvg = fresh && fresh.querySelector('svg');
+      const oldSvg = stage.querySelector('svg');
+      if (newSvg && oldSvg) {
+        stage.replaceChild(newSvg, oldSvg);
+      } else if (fresh) {
+        stage.innerHTML = fresh.innerHTML;
       }
     };
-
-    let currentStage = stage;
 
     const onDown = (e) => {
       const p = e.touches ? e.touches[0] : e;
       dragging = true;
       startX = p.clientX;
       startRot = roomRot;
-      currentStage.classList.add('dragging');
+      stage.classList.add('dragging');
       if (e.cancelable) e.preventDefault();
     };
 
@@ -440,7 +471,7 @@
     const onUp = () => {
       if (!dragging) return;
       dragging = false;
-      if (currentStage) currentStage.classList.remove('dragging');
+      stage.classList.remove('dragging');
     };
 
     const bindTo = (el) => {
@@ -449,19 +480,19 @@
     };
 
     bindTo(stage);
-    // 重绘后元素会换新的，需要重新绑定
-    stage.__rebind = bindTo;
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('touchmove', onMove, { passive: false });
     window.addEventListener('touchend', onUp);
+    window.addEventListener('touchcancel', onUp);
 
     ovCleanup = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('touchmove', onMove);
       window.removeEventListener('touchend', onUp);
+      window.removeEventListener('touchcancel', onUp);
       if (raf) cancelAnimationFrame(raf);
     };
   }
@@ -550,6 +581,13 @@
     state.slotAdUsedThisLevel = false;
     state.layout = null;
 
+    /* ---- 初始化倒计时 ---- */
+    state.timeLimit = Levels.timeLimit(level);
+    state.timeLeft = state.timeLimit;
+    state.timeBonus = 0;
+    state.timeUp = false;
+    state.loseReason = '';
+
     Store.state.stats.plays++;
 
     // 埋点：进入关卡
@@ -582,11 +620,160 @@
         renderBoard(true);
         renderSlot();
         updateHud();
+        startTimer();
         if (level === 1 && !Store.state.tutorialDone) {
           setTimeout(showTutorial, 420);
         }
       });
     });
+  }
+
+  /* ==================== 倒计时 ==================== */
+
+  /** 启动计时器（每关开局调用一次） */
+  function startTimer() {
+    stopTimer();
+    state.timeUp = false;
+    timeDeadline = Date.now() + state.timeLeft * 1000;
+    renderTimer();
+
+    // 250ms 一次：既保证秒数跳动及时，又不至于太耗电
+    timeTicker = setInterval(() => {
+      if (timePaused || state.over) return;
+      tickTimer();
+    }, 250);
+  }
+
+  /** 停止计时器 */
+  function stopTimer() {
+    if (timeTicker) {
+      clearInterval(timeTicker);
+      timeTicker = 0;
+    }
+  }
+
+  /** 每秒推进 */
+  function tickTimer() {
+    const leftMs = timeDeadline - Date.now();
+    const left = Math.max(0, leftMs / 1000);
+
+    // 只在秒数变化时更新 DOM，减少无谓重排
+    const whole = Math.ceil(left);
+    if (whole !== state.timeLeft) {
+      state.timeLeft = whole;
+      renderTimer();
+    }
+
+    if (leftMs <= 0 && !state.timeUp) {
+      state.timeUp = true;
+      stopTimer();
+      renderTimer();
+      onTimeUp();
+    }
+  }
+
+  /** 渲染时间条与数字 */
+  function renderTimer() {
+    const fill = $('#timeFill');
+    const txt = $('#timeText');
+    const row = $('#timeRow');
+    if (!fill || !txt) return;
+
+    const total = Math.max(1, state.timeLimit + state.timeBonus);
+    const left = Math.max(0, state.timeLeft);
+    const pct = Math.max(0, Math.min(100, (left / total) * 100));
+
+    fill.style.width = pct + '%';
+
+    const m = Math.floor(left / 60);
+    const s = Math.floor(left % 60);
+    txt.textContent = m + ':' + (s < 10 ? '0' + s : s);
+
+    // 剩余 < 20% 变红，< 40% 变黄
+    const ratio = left / total;
+    fill.classList.toggle('danger', ratio <= 0.2);
+    fill.classList.toggle('warn', ratio > 0.2 && ratio <= 0.4);
+    txt.classList.toggle('danger', ratio <= 0.2);
+    txt.classList.toggle('warn', ratio > 0.2 && ratio <= 0.4);
+    if (row) row.classList.toggle('depleted', left <= 0);
+  }
+
+  /** 加时（秒），返回实际增加量 */
+  function addTime(seconds) {
+    if (seconds <= 0) return 0;
+    state.timeLeft += seconds;
+    state.timeBonus += seconds;
+
+    // 死线顺延，这样已流逝的时间不会被"追回"
+    if (timeDeadline && !state.timeUp) {
+      timeDeadline += seconds * 1000;
+    } else {
+      // 时间已耗尽后又加时：从现在起重新计时
+      state.timeUp = false;
+      timeDeadline = Date.now() + state.timeLeft * 1000;
+      startTimer();
+    }
+    renderTimer();
+
+    // 加时后如果重新获得时间，且之前判负了，恢复游戏
+    if (state.timeUp) {
+      state.timeUp = false;
+    }
+    if (state.over && state.loseReason === 'time') {
+      state.over = false;
+      state.loseReason = '';
+      hideOverlay();
+      startTimer();
+    }
+    return seconds;
+  }
+
+  /** 时间耗尽 */
+  function onTimeUp() {
+    if (state.over) return;
+    loseLevel('时间到了', 'time');
+  }
+
+  /** 打开加时面板 */
+  function openTimeOffer() {
+    if (state.over && state.loseReason !== 'time') return;
+
+    const coins = Store.state.coins || 0;
+    const canCoin = coins >= Levels.COIN_TIME_COST;
+    const left = Math.max(0, state.timeLeft);
+
+    showOverlay(
+      '<div class="pop">' +
+        '<div class="pop-emoji">⏱️</div>' +
+        '<h3>时间不够？</h3>' +
+        '<p>当前还剩 <b>' + left + '</b> 秒，可以加一点时间继续。</p>' +
+        '<div class="time-options">' +
+          '<button class="time-opt primary" data-action="time-ad"' +
+            (state.over ? '' : '') + '>' +
+            '<span class="to-ico">📺</span>' +
+            '<span class="to-main">' +
+              '<span class="to-title">看广告 +' + Levels.AD_TIME_GAIN + ' 秒</span>' +
+              '<span class="to-sub">免费，看完立即到账</span>' +
+            '</span>' +
+          '</button>' +
+          '<button class="time-opt' + (canCoin ? '' : ' disabled') + '" ' +
+            'data-action="' + (canCoin ? 'time-coin' : 'time-coin-lack') + '">' +
+            '<span class="to-ico">🪙</span>' +
+            '<span class="to-main">' +
+              '<span class="to-title">用金币 +' + Levels.COIN_TIME_GAIN + ' 秒</span>' +
+              '<span class="to-sub">当前金币 ' + coins + ' 枚</span>' +
+            '</span>' +
+            '<span class="to-cost">' + Levels.COIN_TIME_COST + ' 金币</span>' +
+          '</button>' +
+        '</div>' +
+        '<div class="pop-actions" style="margin-top:14px">' +
+          '<button class="btn ghost" data-action="time-close">' +
+            (state.over ? '放弃本局' : '继续加油') +
+          '</button>' +
+        '</div>' +
+      '</div>',
+      { sticky: true }
+    );
   }
 
   /**
@@ -1342,6 +1529,7 @@
   function winLevel() {
     state.over = true;
     state.busy = false;
+    stopTimer();
     const level = state.level;
     const secs = Math.max(1, Math.round((Date.now() - state.startedAt) / 1000));
 
@@ -1490,9 +1678,12 @@
     state.pendingRoom = null;
   }
 
-  function loseLevel(reason) {
+  function loseLevel(reason, cause) {
+    if (state.over) return;
     state.over = true;
     state.busy = false;
+    state.loseReason = cause || 'slot';
+    stopTimer();
     Store.recordLose(state.maxCombo);
     Sound.lose();
     haptic([30, 60, 30]);
@@ -1500,6 +1691,7 @@
     const remain = state.items.filter((it) => it.alive).length;
     const cap = slotCapacity();
     const canAd = state.screen === 'game';
+    const isTimeout = state.loseReason === 'time';
 
     // 埋点：失败（记录原因与卡槽状态，方便判断是不是卡槽不够）
     if (window.Analytics) {
@@ -1507,6 +1699,7 @@
         level: state.level,
         sid: Analytics.session(),
         reason: reason,
+        cause: state.loseReason,
         cap: cap,
         remain: remain,
         secs: Math.max(1, Math.round((Date.now() - state.startedAt) / 1000))
@@ -1517,7 +1710,7 @@
     // 只有「还有卡槽可解锁」时才展示扩容按钮。
     // 9 格全开之后没有可解锁的格子，按钮必须整个隐藏，不能留一个点不动的占位。
     let rescueBtn = '';
-    if (canAd && !slotFull) {
+    if (canAd && !slotFull && !isTimeout) {
       rescueBtn =
         '<button class="btn ghost" data-action="lose-slot-ad">' +
         '📺 看广告解锁卡槽</button>';
@@ -1525,7 +1718,9 @@
 
     // 失败原因细分，给更有用的建议
     let tip = '先清掉能凑成三连的，再动其他的';
-    if (slotFull) {
+    if (isTimeout) {
+      tip = '时间到了 —— 下次优先清掉卡槽里已有的对子，能省不少时间';
+    } else if (slotFull) {
       tip = '卡槽已是最大 ' + SLOT_TOTAL + ' 格 —— 试着先消掉槽里的对子，再点新图案';
     } else if (cap === SLOT_FREE) {
       tip = '两个广告位还没解锁，扩到 9 格会宽松不少';
@@ -1533,11 +1728,14 @@
 
     showOverlay(
       '<div class="pop pop-lose">' +
-        '<div class="pop-emoji">😵</div>' +
+        '<div class="pop-emoji">' + (isTimeout ? '⏰' : '😵') + '</div>' +
         '<h3>' + reason + '</h3>' +
-        '<p>还剩 <b>' + remain + '</b> 件没收拾，差一点点。</p>' +
+        '<p>' + (isTimeout
+          ? '还剩 <b>' + remain + '</b> 件没收拾，时间不够用了。'
+          : '还剩 <b>' + remain + '</b> 件没收拾，差一点点。') + '</p>' +
         '<div class="pop-actions">' +
         '<button class="btn primary" data-action="restart">再来一次</button>' +
+        (isTimeout ? '<button class="btn ghost" data-action="time-add">⏱️ 加时间继续</button>' : '') +
         rescueBtn +
         '<button class="btn ghost" data-action="map">返回地图</button>' +
         '</div>' +
@@ -1922,6 +2120,93 @@
         startLevel(state.level);
         break;
 
+      /* ---------- 倒计时 ---------- */
+
+      case 'time-add':
+        Sound.click();
+        openTimeOffer();
+        break;
+
+      case 'time-ad': {
+        hideOverlay();
+        const wasOver = state.over;
+        playAd('观看广告加 ' + Levels.AD_TIME_GAIN + ' 秒', () => {
+          const gained = addTime(Levels.AD_TIME_GAIN);
+          if (wasOver) {
+            // 从失败态复活：清掉失败标记，重开计时
+            state.over = false;
+            state.loseReason = '';
+            state.timeUp = false;
+            startTimer();
+            updateHud();
+            checkGameState();
+          }
+          toast('+' + gained + ' 秒');
+          if (window.Analytics) {
+            Analytics.track('time_bonus', {
+              level: state.level,
+              sid: Analytics.session(),
+              via: 'ad',
+              secs: gained
+            });
+          }
+        });
+        break;
+      }
+
+      case 'time-coin': {
+        const cost = Levels.COIN_TIME_COST;
+        if ((Store.state.coins || 0) < cost) {
+          toast('金币不够，还差 ' + (cost - (Store.state.coins || 0)) + ' 枚');
+          break;
+        }
+        Store.state.coins -= cost;
+        Store.save();
+        updateCoinDisplay();
+
+        const wasLost = state.over;
+        const gained = addTime(Levels.COIN_TIME_GAIN);
+        if (wasLost) {
+          state.over = false;
+          state.loseReason = '';
+          state.timeUp = false;
+          startTimer();
+          updateHud();
+          checkGameState();
+        }
+        hideOverlay();
+        Sound.coin ? Sound.coin() : Sound.click();
+        toast('花了 ' + cost + ' 金币，+' + gained + ' 秒');
+        if (window.Analytics) {
+          Analytics.track('time_bonus', {
+            level: state.level,
+            sid: Analytics.session(),
+            via: 'coin',
+            secs: gained,
+            cost: cost
+          });
+        }
+        break;
+      }
+
+      case 'time-coin-lack': {
+        const need = Levels.COIN_TIME_COST - (Store.state.coins || 0);
+        toast('金币不够，还差 ' + need + ' 枚');
+        break;
+      }
+
+      case 'time-close':
+        Sound.click();
+        if (state.over && state.loseReason === 'time') {
+          // 时间耗尽的失败弹窗点"放弃本局"：回地图
+          hideOverlay();
+          go('map');
+          renderMap();
+        } else {
+          hideOverlay();
+        }
+        break;
+
       case 'prop':
         useProp(arg);
         break;
@@ -2120,6 +2405,11 @@
     useProp: useProp,
     showRoom: showRoom,
     roomClearedCount: roomClearedCount,
-    renderMap: renderMap
+    renderMap: renderMap,
+    // 倒计时
+    addTime: addTime,
+    openTimeOffer: openTimeOffer,
+    renderTimer: renderTimer,
+    stopTimer: stopTimer
   };
 })();

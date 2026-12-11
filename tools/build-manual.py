@@ -22,7 +22,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOT_DIR = os.path.join(ROOT, "preview", "manual")
 SCENE_DIR = os.path.join(ROOT, "preview", "scenes")
 OUT_DIR = os.path.join(ROOT, "docs")
-OUT = os.path.join(OUT_DIR, "房间物品消消乐-软件说明书.docx")
+
+# 软件名称：必须与软著登记名称、抖音小游戏名称保持一致。
+# 优先级：--name 参数 > 环境变量 GAME_NAME > 默认占位名。
+# 改名后重新生成：python tools/build-manual.py --name "收拾我的小房间"
+GAME_NAME = os.environ.get("GAME_NAME", "房间物品消消乐")
+OUT = os.path.join(OUT_DIR, GAME_NAME + "-软件说明书.docx")
 
 CN_FONT = "宋体"
 CN_HEI = "黑体"
@@ -251,11 +256,11 @@ def main():
     style.font.size = Pt(10.5)
     style.element.rPr.rFonts.set(qn("w:eastAsia"), CN_FONT)
 
-    add_page_number_footer(sec, "房间物品消消乐 软件说明书")
+    add_page_number_footer(sec, GAME_NAME + " 软件说明书")
 
     # ========================= 封面 =========================
     spacer(doc, 40)
-    para(doc, "房间物品消消乐", size=26, bold=True,
+    para(doc, GAME_NAME, size=26, bold=True,
          align=WD_ALIGN_PARAGRAPH.CENTER, space_after=6, color=ACCENT)
     para(doc, "软 件 说 明 书", size=17, bold=True,
          align=WD_ALIGN_PARAGRAPH.CENTER, space_after=30, color=INK)
@@ -264,7 +269,7 @@ def main():
         doc,
         ["项目", "内容"],
         [
-            ["软件名称", "房间物品消消乐"],
+            ["软件名称", GAME_NAME],
             ["软件版本", "V1.0"],
             ["软件分类", "游戏软件 / 休闲益智类"],
             ["开发语言", "JavaScript（HTML5）"],
@@ -277,7 +282,7 @@ def main():
     )
 
     spacer(doc, 30)
-    para(doc, "本说明书用于说明「房间物品消消乐」V1.0 的安装、启动、功能与操作方法，"
+    para(doc, "本说明书用于说明「" + GAME_NAME + "」V1.0 的安装、启动、功能与操作方法，"
               "作为计算机软件著作权登记的申请材料之一。",
          size=10, align=WD_ALIGN_PARAGRAPH.CENTER, color=GREY)
 
@@ -324,7 +329,7 @@ def main():
 
     heading(doc, "（一）软件简介", 2)
     para(doc,
-         "《房间物品消消乐》是一款以「整理房间」为题材的单机休闲益智游戏。"
+         "《" + GAME_NAME + "》是一款以「整理房间」为题材的单机休闲益智游戏。"
          "玩家面对一个堆满物品的房间，需要逐件取出物品放入底部的暂存卡槽，"
          "当卡槽中出现三个相同的物品时自动消除。把所有物品清理完毕即通过本关。",
          indent_chars=2)
@@ -1261,4 +1266,13 @@ def main():
 
 
 if __name__ == "__main__":
+    import argparse
+
+    ap = argparse.ArgumentParser(description="生成软著用的软件说明书")
+    ap.add_argument("--name", default="",
+                    help="软件名称，须与软著登记名、抖音小游戏名称一致")
+    args = ap.parse_args()
+    if args.name.strip():
+        GAME_NAME = args.name.strip()
+        OUT = os.path.join(OUT_DIR, GAME_NAME + "-软件说明书.docx")
     main()

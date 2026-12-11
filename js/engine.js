@@ -491,9 +491,17 @@
     return null;
   }
 
-  /** 多次尝试生成，失败则退回最朴素的“同格三连”棋盘（一定能玩） */
+  /**
+   * 多次尝试生成，失败则退回最朴素的“同格三连”棋盘（一定能玩）。
+   *
+   * 注意：`assignTypes` 有一定概率在残局走不通（剩余牌只落在 1~2 摞上，
+   * 凑不出 3 个同时可点的位置），单次成功率约 15~20%。旧的 30 次重试
+   * 仍有约 0.3~0.6% 的棋盘会落到兜底盘，而兜底盘是“每摞恰好三张”，
+   * 比正常棋盘**容易得多**（实测 27% vs 1%），会悄悄稀释极低目标的难度。
+   * 因此提高默认重试次数；实测 64 次后兜底率降到 0，耗时增加约 25%。
+   */
   function buildBoardStable(cfg, seed, tries) {
-    const attempts = tries || 30;
+    const attempts = tries || 64;
     for (let i = 0; i < attempts; i++) {
       const board = buildBoard(cfg, mulberry32(hash2(seed, i * 7919 + 13)));
       if (board) return board;

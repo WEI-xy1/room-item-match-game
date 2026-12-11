@@ -1,4 +1,4 @@
-﻿/* =========================================================================
+/* =========================================================================
  * 引擎单元测试
  *   node tools/test-engine.js
  *
@@ -186,10 +186,29 @@ section('5. 难度曲线');
   }
   ok(monotonic, '目标通过率逐关不上升');
 
-  ok(Math.abs(L.targetPass(2) - 0.5) < 1e-9, '第 2 关目标 50%', String(L.targetPass(2)));
-  ok(Math.abs(L.targetPass(3) - 0.4) < 1e-9, '第 3 关目标 40%', String(L.targetPass(3)));
-  ok(Math.abs(L.targetPass(4) - 0.39) < 1e-9, '第 4 关目标 39%', String(L.targetPass(4)));
-  ok(Math.abs(L.targetPass(5) - 0.38) < 1e-9, '第 5 关目标 38%（每关 −1%）', String(L.targetPass(5)));
+  ok(Math.abs(L.targetPass(1) - 0.9) < 1e-9, '第 1 关目标 90%', String(L.targetPass(1)));
+  // 目标曲线（2026-12 更新）：L1 90% → L2 30% → L3 20% → L4 10%
+  // 之后每关 -1%，到 1% 封底（L13 起一律 1%）
+  ok(Math.abs(L.targetPass(1) - 0.9) < 1e-9, '第 1 关目标 90%', String(L.targetPass(1)));
+  ok(Math.abs(L.targetPass(2) - 0.3) < 1e-9, '第 2 关目标 30%', String(L.targetPass(2)));
+  ok(Math.abs(L.targetPass(3) - 0.2) < 1e-9, '第 3 关目标 20%', String(L.targetPass(3)));
+  ok(Math.abs(L.targetPass(4) - 0.1) < 1e-9, '第 4 关目标 10%', String(L.targetPass(4)));
+  ok(Math.abs(L.targetPass(5) - 0.09) < 1e-9, '第 5 关目标 9%（每关 -1%）', String(L.targetPass(5)));
+  ok(Math.abs(L.targetPass(12) - 0.02) < 1e-9, '第 12 关目标 2%', String(L.targetPass(12)));
+  ok(Math.abs(L.targetPass(13) - 0.01) < 1e-9, '第 13 关目标 1%（触底）', String(L.targetPass(13)));
+  ok(Math.abs(L.targetPass(30) - 0.01) < 1e-9, '第 30 关保底 1%', String(L.targetPass(30)));
+
+  // 限时：前两关 60 秒，第 3 关起 120 秒
+  ok(L.timeLimit(1) === 60, '第 1 关限时 60 秒', String(L.timeLimit(1)));
+  ok(L.timeLimit(2) === 60, '第 2 关限时 60 秒', String(L.timeLimit(2)));
+  ok(L.timeLimit(3) === 120, '第 3 关限时 120 秒', String(L.timeLimit(3)));
+  ok(L.timeLimit(30) === 120, '第 30 关限时 120 秒', String(L.timeLimit(30)));
+  ok(L.AD_TIME_GAIN === 30, '看广告加 30 秒', String(L.AD_TIME_GAIN));
+  ok(L.COIN_TIME_COST === 100 && L.COIN_TIME_GAIN === 10, '100 金币换 10 秒',
+    L.COIN_TIME_COST + ' \u2192 ' + L.COIN_TIME_GAIN);
+  ok(Math.abs(L.targetPass(12) - 0.02) < 1e-9, '第 12 关目标 2%', String(L.targetPass(12)));
+  ok(Math.abs(L.targetPass(13) - 0.01) < 1e-9, '第 13 关目标 1%', String(L.targetPass(13)));
+  ok(Math.abs(L.targetPass(30) - 0.01) < 1e-9, '第 30 关目标 1%（保底）', String(L.targetPass(30)));
 
   // 难度参数随关卡不下降
   let hMono = true;
@@ -211,7 +230,7 @@ section('6. 标定数据');
       worstLv = row.level;
     }
   }
-  ok(worst < 0.06, '标定记录与目标的偏差 < 6%', `最大 ${(worst * 100).toFixed(1)}% @ L${worstLv}`);
+  ok(worst < 0.02, '标定记录与目标的偏差 < 2%', `最大 ${(worst * 100).toFixed(1)}% @ L${worstLv}`);
   ok(DATA.length === 30, '标定覆盖 30 关', String(DATA.length));
 }
 

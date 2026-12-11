@@ -174,10 +174,19 @@
 
   /* ------------------------------------------------------------------
    * 投影
+   * ------------------------------------------------------------------
+   * 参数说明（这是房间"看着像不像一个房间"的关键）：
+   *   CAM_Y  相机高度。太低（接近地面）会让地面几乎看不见、墙面变成楔形。
+   *          房间高 250，相机抬到 110 大约是人站立/坐在床上时的视高。
+   *   PITCH  俯角。太小则地面被压成一条窄带；0.55 弧度（约 31°）能让
+   *          地面在画面上占到约 1/3 高度，同时后墙仍然完整可见。
+   *   FOCAL  焦距。620 对这个尺寸的房间透视过强，四周收缩得厉害，
+   *          看上去像"被压扁的盒子"。800 的透视更接近人眼观感。
    * ------------------------------------------------------------------ */
-  const FOCAL = 620;      // 焦距，越小透视越强
-  const CAM_Y = 26;       // 相机高度（略微俯视）
-  const PITCH = 0.30;     // 俯角（弧度）
+  const FOCAL = 780;      // 焦距，越大透视越平缓
+  const CAM_Y = 96;       // 相机高度（略低于房间中点，视线略向下）
+  const PITCH = 0.44;     // 俯角（弧度，约 25 度）：兼顾地面进深与后墙面积
+  const ZOOM = 0.80;      // 缩放：小于 1 等于把相机往后拉，房间在画面里更完整
 
   /**
    * 世界坐标 → 画布坐标
@@ -200,9 +209,11 @@
     const sp = Math.sin(PITCH);
     const ry = y - CAM_Y;
     const py = ry * cp - rz * sp;
-    const pz = ry * sp + rz * cp + FOCAL;
+    // 注意这里的负号：房间数据里 z 为负代表"靠后"（窗户、挂画都摆在 z=-146），
+    // 所以 pz 用 -rz，让 -z 得到更大的深度值 = 更远。
+    const pz = ry * sp - rz * cp + FOCAL;
 
-    const k = FOCAL / Math.max(60, pz);
+    const k = (FOCAL / Math.max(60, pz)) * ZOOM;
     return { x: cx + rx * k, y: cy - py * k, k: k };
   }
 
@@ -380,41 +391,71 @@
 
     const P = (x, y, z) => project(x, y, z, yaw, cx, cy);
 
-    // 八个角
-    const bbl = P(-hw, 0, hd), bbr = P(hw, 0, hd);
-    const fbl = P(-hw, 0, -hd), fbr = P(hw, 0, -hd);
-    const tbl = P(-hw, ROOM.H, -hd), tbr = P(hw, ROOM.H, -hd);
-    const tfl = P(-hw, ROOM.H, hd), tfr = P(hw, ROOM.H, hd);
+    // 八个角（near = 靠近相机的一侧，far = 远侧）
+    const bbl = P(-hw, 0, hd), bbr = P(hw, 0, hd);        // 近侧地面
+    const fbl = P(-hw, 0, -hd), fbr = P(hw, 0, -hd);      // 远侧地面
+    const tbl = P(-hw, ROOM.H, -hd), tbr = P(hw, ROOM.H, -hd); // 远侧屋顶
+    const tfl = P(-hw, ROOM.H, hd), tfr = P(hw, ROOM.H, hd);   // 近侧屋顶
 
     let svg = '';
 
-    // ---- 地板 ----
+    /* ---- 1. 地板（梯形） ---- */
     svg += poly([bbl, bbr, fbr, fbl], r.floor);
-    // 地板木纹：沿 z 方向的线
-    for (let i = 1; i < 7; i++) {
-      const x = -hw + (ROOM.W / 7) * i;
+
+    // 木纹：沿 z 方向的线（顺着进深）
+    for (let i = 1; i < 8; i++) {
+      const x = -hw + (ROOM.W / 8) * i;
       const a = P(x, 0, hd);
       const b = P(x, 0, -hd);
       svg += '<line x1="' + a.x.toFixed(1) + '" y1="' + a.y.toFixed(1) +
         '" x2="' + b.x.toFixed(1) + '" y2="' + b.y.toFixed(1) +
-        '" stroke="' + r.floorEdge + '" stroke-width="1" opacity="0.4"/>';
+        '" stroke="' + r.floorEdge + '" stroke-width="1" opacity="0.35"/>';
     }
-    for (let i = 1; i < 5; i++) {
-      const z = -hd + (ROOM.D / 5) * i;
+    // 木纹：横向拼缝（透视后间距自然变化）
+    for (let i = 1; i < 6; i++) {
+      const z = -hd + (ROOM.D / 6) * i;
       const a = P(-hw, 0, z);
       const b = P(hw, 0, z);
       svg += '<line x1="' + a.x.toFixed(1) + '" y1="' + a.y.toFixed(1) +
         '" x2="' + b.x.toFixed(1) + '" y2="' + b.y.toFixed(1) +
-        '" stroke="' + r.floorEdge + '" stroke-width="1" opacity="0.3"/>';
+        '" stroke="' + r.floorEdge + '" stroke-width="1" opacity="0.22"/>';
     }
-    // 地板靠墙的阴影
-    const g1 = P(-hw, 0, -hd), g2 = P(hw, 0, -hd);
-    svg += '<line x1="' + g1.x.toFixed(1) + '" y1="' + g1.y.toFixed(1) +
-      '" x2="' + g2.x.toFixed(1) + '" y2="' + g2.y.toFixed(1) +
-      '" stroke="' + r.ink + '" stroke-width="7" opacity="0.1"/>';
 
-    // ---- 后墙 ----
+    /* ---- 2. 两侧墙 ----
+     * 侧墙是竖直平面上的四边形：近端两个角 + 远端两个角。
+     * 相机绕房间转时，某一面墙会转到"背对我们"，此时不画，
+     * 否则会盖在地板/家具上变成一个奇怪的大色块。
+     *
+     * 判断依据：旋转后墙面的法线是否朝向相机。
+     *   左墙法线朝 +x，旋转后为 (cos yaw, 0, sin yaw) → 朝相机需 sin yaw > 0
+     *   右墙法线朝 -x，旋转后为 (-cos yaw, 0, -sin yaw) → 朝相机需 sin yaw < 0
+     */
+    const sinYaw = Math.sin(yaw);
+    const showLeft = sinYaw > 0.02;    // 左墙朝相机
+    const showRight = sinYaw < -0.02;  // 右墙朝相机
+
+    const wallShadeL = shade(r.wall, -0.10);
+    const wallShadeR = shade(r.wall, -0.16);
+
+    if (showLeft) {
+      // 左墙：内侧表面。四个角 = 近地、远地、远顶、近顶
+      svg += poly([P(-hw, 0, hd), P(-hw, 0, -hd), P(-hw, ROOM.H, -hd), P(-hw, ROOM.H, hd)], wallShadeL);
+      svg += poly(
+        [P(-hw, 0, hd), P(-hw, 0, -hd), P(-hw, 26, -hd), P(-hw, 26, hd)],
+        r.skirt, { opacity: 0.55 }
+      );
+    }
+    if (showRight) {
+      svg += poly([P(hw, 0, -hd), P(hw, 0, hd), P(hw, ROOM.H, hd), P(hw, ROOM.H, -hd)], wallShadeR);
+      svg += poly(
+        [P(hw, 0, -hd), P(hw, 0, hd), P(hw, 26, hd), P(hw, 26, -hd)],
+        r.skirt, { opacity: 0.55 }
+      );
+    }
+
+    /* ---- 3. 后墙 ---- */
     svg += poly([fbl, fbr, tbr, tbl], r.wall);
+
     // 墙纸竖纹
     for (let i = 1; i < 9; i++) {
       const x = -hw + (ROOM.W / 9) * i;
@@ -422,9 +463,10 @@
       const b = P(x, ROOM.H, -hd);
       svg += '<line x1="' + a.x.toFixed(1) + '" y1="' + a.y.toFixed(1) +
         '" x2="' + b.x.toFixed(1) + '" y2="' + b.y.toFixed(1) +
-        '" stroke="#ffffff" stroke-width="1.4" opacity="0.35"/>';
+        '" stroke="#ffffff" stroke-width="1.4" opacity="0.3"/>';
     }
-    // 墙面上方的柔光（用渐变矩形，避免多边形色块边界）
+
+    // 墙上方的柔光
     const wa = P(-hw, ROOM.H, -hd), wb = P(hw, ROOM.H, -hd);
     const wc = P(hw, 0, -hd), wd = P(-hw, 0, -hd);
     svg += '<defs><linearGradient id="wg" x1="0" y1="' + wa.y.toFixed(1) + '" x2="0" y2="' +
@@ -433,18 +475,17 @@
       '<stop offset="1" stop-color="' + r.wall + '" stop-opacity="0"/></linearGradient></defs>';
     svg += poly([wa, wb, wc, wd], 'url(#wg)');
 
-    // ---- 左墙 / 右墙 ----
-    // 侧墙：只画成细窄的竖向色带，制造厚度感但不遮挡家具
-    const leftStrip = [P(-hw, 0, -hd), P(-hw, 0, hd), P(-hw, ROOM.H, hd), P(-hw, ROOM.H, -hd)];
-    svg += poly(leftStrip, shade(r.wall, -0.12), { opacity: 0.55 });
-    const rightStrip = [P(hw, 0, -hd), P(hw, 0, hd), P(hw, ROOM.H, hd), P(hw, ROOM.H, -hd)];
-    svg += poly(rightStrip, shade(r.wall, -0.16), { opacity: 0.55 });
-
-    // ---- 踢脚线 ----
+    // 后墙踢脚线
     svg += poly(
-      [P(-hw, 10, -hd), P(hw, 10, -hd), P(hw, 0, -hd), P(-hw, 0, -hd)],
+      [P(-hw, 0, -hd), P(hw, 0, -hd), P(hw, 14, -hd), P(-hw, 14, -hd)],
       r.skirt, { opacity: 0.75 }
     );
+
+    // 墙脚交接处的阴影，让墙和地面分离
+    const g1 = P(-hw, 0, -hd), g2 = P(hw, 0, -hd);
+    svg += '<line x1="' + g1.x.toFixed(1) + '" y1="' + g1.y.toFixed(1) +
+      '" x2="' + g2.x.toFixed(1) + '" y2="' + g2.y.toFixed(1) +
+      '" stroke="' + r.ink + '" stroke-width="8" opacity="0.12"/>';
 
     // ---- 内容：装饰 → 环境 → 家具（按 z 从远到近排序） ----
     const all = [];

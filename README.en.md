@@ -36,20 +36,22 @@ Target pass rates (calibrated, not guessed):
 
 | Level | Target |
 |---|---|
-| 1 | ~92% (tutorial) |
-| 2 | **50%** |
-| 3 | **40%** |
-| 4 | **39%** |
-| 5+ | −1% per level |
-| 30 | **13%** |
+| 1 | **90%** (tutorial) |
+| 2 | **30%** |
+| 3 | **20%** |
+| 4 | **10%** |
+| 5+ | −1% per level (9%, 8%, 7% …) |
+| 13–30 | **1%** (floor) |
 
-Measured accuracy: **mean error 1.19%**, max 3.8% — below the sampling noise of the 480-game Monte Carlo.
+Measured accuracy: **mean error 0.20%**, max 0.65%. Every level hits its target; nothing is unreachable — the 1% target lands at `h=0.938`, inside the parameter range rather than pinned to its boundary.
 
 ### Why this is trustworthy
 
 1. **Reverse generation** — the board is filled, then triples of currently-free tiles are removed and assigned the same item type. That removal order *is* a valid solution, so **every board is guaranteed solvable**.
 2. **Player simulator** — models skill tiers (novice / normal / expert) that genuinely pick, stack, match and lose.
-3. **Monte Carlo inversion** — sweep 21 difficulty values → isotonic regression to denoise → interpolate to the target → re-verify on an independent larger sample.
+3. **Monte Carlo bisection** — pass rate is monotone in `h`, so the tool bisects directly: bracket the target with `h=0` and `h=1`, then halve the interval (~12 evaluations to `h` within 1e-3). Sample size is derived from the target, and the search and the reported figure use different random seeds so a result is never validated on the data it was fitted to.
+
+> The parameter family was widened once: `depthF` cap 2.1 → 3.6 layers, tile cap 96 → 180. The old family bottomed out near 4% at `h=1`, which cannot reach a 1% target; with deeper stacking 1% sits at `h=0.938` and the boards remain 100% solvable.
 
 ## Project layout
 

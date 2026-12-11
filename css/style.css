@@ -102,7 +102,14 @@ body {
   font-family: inherit;
   letter-spacing: 0.5px;
   color: #5a3a28;
+  /* 先给一个纯色底：部分安卓 WebView / 旧版内置浏览器不支持
+     background: linear-gradient()，会直接丢弃整条声明。
+     那时按钮就会退回 body 的浅色底，而 .primary 的文字是白色，
+     结果是"一个白色空框，字完全看不见"。
+     所以这里必须有一个纯色兜底，渐变只作为增强。 */
   background: #f2e5d6;
+  background-color: #f2e5d6;
+  background-image: linear-gradient(180deg, #fbf1e4, #f2e5d6);
   box-shadow: 0 4px 0 #dcc7b2;
   cursor: pointer;
   transition: transform 0.09s ease, box-shadow 0.09s ease, filter 0.15s;
@@ -115,7 +122,9 @@ body {
 
 .btn.primary {
   color: #fff;
-  background: linear-gradient(180deg, #ff9d6e, #ff7d4d);
+  /* 同样要有纯色兜底，否则旧 WebView 下就是白字 + 近乎白的底 */
+  background-color: #ff8a55;
+  background-image: linear-gradient(180deg, #ff9d6e, #ff7d4d);
   box-shadow: 0 4px 0 var(--accent-deep);
 }
 
@@ -124,14 +133,17 @@ body {
 }
 
 .btn.ghost {
-  background: rgba(255, 255, 255, 0.7);
+  background-color: #fffdf9;
+  background-image: none;
   box-shadow: 0 3px 0 rgba(190, 160, 130, 0.35);
   color: #7a5c46;
+  border: 1px solid rgba(205, 178, 152, 0.55);
 }
 
 .btn.danger {
   color: #fff;
-  background: linear-gradient(180deg, #ef6a5a, #e04b3a);
+  background-color: #e04b3a;
+  background-image: linear-gradient(180deg, #ef6a5a, #e04b3a);
   box-shadow: 0 4px 0 #b13a2c;
 }
 
@@ -563,14 +575,22 @@ body {
 }
 
 /* 场景之上压一层柔白：保证文字可读，但要透出房间氛围。
-   只在顶部标题带和底部卡槽带做局部提亮，中间完全留给场景。 */
+   顶部区域需要更实的底，因为这里叠了标题、进度条、倒计时三条内容，
+   如果底太透，进度条的白色轨道会和背后插画的墙面糊在一起。 */
 .scene-veil {
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(255, 253, 248, 0.74) 0%, rgba(255, 253, 248, 0.3) 9%, rgba(255, 253, 248, 0) 17%),
+    linear-gradient(
+      180deg,
+      rgba(255, 253, 248, 0.94) 0%,
+      rgba(255, 253, 248, 0.9) 12%,
+      rgba(255, 253, 248, 0.72) 17%,
+      rgba(255, 253, 248, 0.28) 21%,
+      rgba(255, 253, 248, 0) 26%
+    ),
     linear-gradient(0deg, rgba(255, 253, 248, 0.7) 0%, rgba(255, 253, 248, 0.34) 8%, rgba(255, 253, 248, 0) 18%);
 }
 
@@ -1550,4 +1570,253 @@ body {
   font-size: 10px;
   color: #8d7a66;
   letter-spacing: 0.2px;
+}
+
+/* ==================== 健康游戏忠告 ====================
+   抖音/微信小游戏上架硬性要求（P0 驳回项）：
+   启动画面显著位置全文登载，不可遮挡、不可秒关。
+   文案见《小游戏内容规范》11.2，一字不能改。 */
+.health-tip {
+  margin: 18px auto 0;
+  padding: 10px 14px;
+  max-width: 300px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px dashed rgba(215, 195, 175, 0.9);
+  text-align: center;
+}
+
+.health-title {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #7a6350;
+  letter-spacing: 1px;
+  margin-bottom: 6px;
+}
+
+.health-body {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.7;
+  color: #8d7a66;
+  letter-spacing: 0.3px;
+}
+
+.health-cpr {
+  margin: 8px 0 0;
+  font-size: 9px;
+  color: #b09a85;
+  letter-spacing: 0.2px;
+}
+
+/* =========================================================================
+ * 倒计时（问题 2）
+ * -------------------------------------------------------------------------
+ * 与收纳进度条上下两行分开，样式也做区分：
+ *  - 收纳进度：暖橙色，向右增长（正反馈）
+ *  - 倒计时：从绿到黄到红，长度递减（紧迫感）
+ * ========================================================================= */
+
+.hud-row-time {
+  margin-top: 5px;
+}
+
+/* 时间条轨道更细，视觉上弱于收纳进度 */
+.hud-track-time {
+  height: 7px;
+  background: rgba(255, 255, 255, 0.62);
+}
+
+.hud-fill-time {
+  width: 100%;
+  background: linear-gradient(90deg, #6fc98d, #4aa96c);
+  transition: width 0.9s linear, background 0.4s;
+}
+
+/* 剩余时间少时变黄 */
+.hud-fill-time.warn {
+  background: linear-gradient(90deg, #ffcf6b, #f5a623);
+}
+
+/* 即将耗尽变红并呼吸 */
+.hud-fill-time.danger {
+  background: linear-gradient(90deg, #ff8f7a, #e8452c);
+  animation: timePulse 1s ease-in-out infinite;
+}
+
+@keyframes timePulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.62; }
+}
+
+.hud-num-time {
+  min-width: 40px;
+  color: #4a7d5c;
+  transition: color 0.3s;
+}
+
+.hud-num-time.warn { color: #b87a11; }
+.hud-num-time.danger { color: #c93a22; }
+
+/* 加时按钮：小巧的圆形 + 号 */
+.time-add {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(120, 170, 140, 0.7);
+  background: rgba(255, 255, 255, 0.9);
+  color: #3f8a5c;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.12s, background 0.15s;
+}
+
+.time-add:active {
+  transform: scale(0.9);
+  background: #eaf7ef;
+}
+
+/* 时间耗尽：整条变灰 */
+.hud-row-time.depleted .hud-fill-time {
+  background: #d9cfc4;
+  animation: none;
+}
+
+.hud-row-time.depleted .hud-num-time {
+  color: #b8a696;
+}
+
+/* 时间弹窗里的选项卡片 */
+.time-options {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 16px;
+}
+
+.time-opt {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(205, 178, 152, 0.85);
+  background: rgba(255, 255, 255, 0.86);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.1s, background 0.15s, border-color 0.15s;
+  font-family: inherit;
+}
+
+.time-opt:active {
+  transform: scale(0.985);
+}
+
+.time-opt .to-ico {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  background: #fff4e4;
+}
+
+.time-opt .to-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.time-opt .to-title {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #5b3d26;
+  line-height: 1.3;
+}
+
+.time-opt .to-sub {
+  display: block;
+  font-size: 10.5px;
+  color: #a4866c;
+  margin-top: 2px;
+}
+
+.time-opt .to-cost {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #c98a2a;
+  white-space: nowrap;
+}
+
+.time-opt.primary {
+  border-color: rgba(240, 160, 60, 0.9);
+  background: linear-gradient(180deg, #fff8ec, #ffeedd);
+}
+
+.time-opt:disabled,
+.time-opt.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.time-opt.disabled .to-cost {
+  color: #b0a094;
+}
+
+/* 首页/游戏页的限时提示 */
+.time-limit-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: #8d725c;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(210, 185, 160, 0.7);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+/* =========================================================================
+ * HUD 底板（问题 2）
+ * -------------------------------------------------------------------------
+ * 原来 HUD 只有文字，直接浮在房间插画上。插画里的窗框、墙面线条
+ * 会和进度条的白色轨道在同一水平线上，看起来像"进度条压在背景上"。
+ * 给 HUD 一块半透明底板，把两类内容在视觉上分层。
+ * ========================================================================= */
+
+#screen-game .hud {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 252, 246, 0.92) 0%,
+    rgba(255, 252, 246, 0.86) 100%
+  );
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 0 0 14px 14px;
+  padding-bottom: 6px;
+  box-shadow: 0 2px 10px rgba(120, 90, 60, 0.06);
+}
+
+/* 顶部标题带也同样加底，避免标题字压在插画图案上 */
+#screen-game .game-head {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 252, 246, 0.95) 0%,
+    rgba(255, 252, 246, 0.88) 100%
+  );
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 0 0 16px 16px;
 }
