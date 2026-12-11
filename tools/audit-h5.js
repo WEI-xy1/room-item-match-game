@@ -92,6 +92,22 @@ class CDP {
   await c.send('Page.navigate', { url: BASE + '/' });
   await sleep(1800);
 
+  /* 线上环境的网络延迟比本地高，固定等待不可靠 —— 改成轮询直到模块就绪 */
+  const waitForModules = async (timeoutMs) => {
+    const deadline = Date.now() + (timeoutMs || 15000);
+    while (Date.now() < deadline) {
+      const ok = await c.ev(
+        "!!(window.Engine && window.Levels && window.Store && window.Analytics && window.__RIMG)"
+      );
+      if (ok) return true;
+      await sleep(300);
+    }
+    return false;
+  };
+
+  const booted = await waitForModules(20000);
+  log(booted, '全部模块加载完成', booted ? '' : '20 秒内未就绪');
+
   /* ---------- 1. 模块加载 ---------- */
   log(await c.ev('!!window.Analytics'), '埋点模块已加载');
 
@@ -181,7 +197,8 @@ class CDP {
 
   /* ---------- 6. 数据面板（?dev=1） ---------- */
   await c.send('Page.navigate', { url: BASE + '/?dev=1' });
-  await sleep(1700);
+  await sleep(800);
+  await waitForModules(15000);
 
   const devPanel = await c.ev(`
     (async () => {
@@ -210,7 +227,8 @@ class CDP {
 
   /* ---------- 7. 普通模式不显示入口 ---------- */
   await c.send('Page.navigate', { url: BASE + '/' });
-  await sleep(1600);
+  await sleep(800);
+  await waitForModules(15000);
   const normal = await c.ev(`
     (async () => {
       const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -230,7 +248,8 @@ class CDP {
   /* ---------- 截图 ---------- */
   const dir = path.join(ROOT, 'preview');
   await c.send('Page.navigate', { url: BASE + '/' });
-  await sleep(1500);
+  await sleep(800);
+  await waitForModules(15000);
   const shot1 = await c.send('Page.captureScreenshot', { format: 'png' });
   fs.writeFileSync(path.join(dir, 'h5-home.png'), Buffer.from(shot1.data, 'base64'));
 
