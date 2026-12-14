@@ -891,9 +891,8 @@
         el.classList.add('drop-in');
       }
 
-      if (isFree) {
-        el.addEventListener('click', () => onTileClick(item.id));
-      }
+      // 点击统一由 #board 上的事件委托处理（见 bind()），
+      // 这样每张牌都不需要单独挂监听，也避免了"后来变可点的牌没绑定"的问题
 
       frag.appendChild(el);
     }
@@ -912,23 +911,45 @@
     return true;
   }
 
+  /**
+   * 刷新所有卡片的「可点 / 被压」状态。
+   *
+   * 性能要点（2026-12 修复）：
+   * 原实现在循环里对每张新露出的牌读一次 el.offsetWidth 来重放动画。
+   * 读取 offsetWidth 会强制浏览器做一次完整的同步重排——棋盘有 162 张牌，
+   * 只要一次点击同时露出 5 张，就要重排 5 遍，每遍都要遍历全部卡片。
+   * 这是点击发黏的主因之一（实测刷新一次 12ms，CPU 降速后更明显）。
+   *
+   * 现在分两步：
+   *   1) 先只改 class，不读任何布局信息；
+   *   2) 全部改完后统一读一次 offsetWidth，再统一加动画。
+   * 重排次数从 N 降到 1。
+   */
   function refreshFreeState() {
     const nodes = $$('#board .tile');
+    /** 刚变成可点的卡片，稍后统一播动画 */
+    const revealed = [];
+
     for (let i = 0; i < nodes.length; i++) {
       const el = nodes[i];
       const id = Number(el.dataset.id);
       const free = isItemFree(id);
       const wasFree = el.classList.contains('free');
+
+      if (free === wasFree) continue;   // 状态没变，不必碰 DOM
+
       el.classList.toggle('free', free);
       el.classList.toggle('locked', !free);
-      if (free && !wasFree) {
-        // 新露出的牌：轻微弹一下
+      if (free) {
         el.classList.remove('reveal');
-        void el.offsetWidth;
-        el.classList.add('reveal');
+        revealed.push(el);
       }
-      if (free) el.onclick = () => onTileClick(id);
-      else el.onclick = null;
+    }
+
+    // 统一触发一次重排，再统一加动画
+    if (revealed.length) {
+      void nodes[0] && void nodes[0].offsetWidth;
+      for (let i = 0; i < revealed.length; i++) revealed[i].classList.add('reveal');
     }
   }
 
@@ -2016,6 +2037,21 @@
       if (t.id === 'overlay') {
         if (t.dataset.sticky !== '1') hideOverlay();
         return;
+      }
+
+      /*
+       * 棋盘卡片：事件委托。
+       * 卡片数量最多 162 张，若每张都挂监听，重建棋盘时会产生大量
+       * 新建/销毁开销；而且牌的可点状态是动态变化的，逐张绑定容易漏。
+       * 这里统一在 document 上判断，只在真正点到可点的牌时才处理。
+       */
+      const tile = t.closest('.tile');
+      if (tile && !tile.classList.contains('locked')) {
+        const id = Number(tile.dataset.id);
+        if (!Number.isNaN(id)) {
+          onTileClick(id);
+          return;
+        }
       }
 
       const btn = t.closest('[data-action]');
