@@ -112,24 +112,12 @@
       </header>
 
       <div class="hud">
-        <div class="hud-row">
-          <span class="hud-label">收纳进度</span>
-          <div class="hud-track"><div id="progressFill" class="hud-fill"></div></div>
-          <span id="progressText" class="hud-num">0%</span>
-        </div>
-
-        <!-- 倒计时条：与收纳进度条分开，避免两个进度条叠在一起 -->
+        <!-- 只保留倒计时，用大号数字直接显示（不要进度条样式） -->
         <div class="hud-row hud-row-time" id="timeRow">
           <span class="hud-label">剩余时间</span>
-          <div class="hud-track hud-track-time">
-            <div id="timeFill" class="hud-fill hud-fill-time"></div>
-          </div>
-          <span id="timeText" class="hud-num hud-num-time">0:00</span>
+          <span class="time-big" id="timeText">0:00</span>
           <button class="time-add" id="timeAddBtn" data-action="time-add" aria-label="加时">＋</button>
-        </div>
-
-        <div class="hud-row hud-row-sub">
-          <span id="leftCount" class="hud-left">还剩 0 件</span>
+          <span class="hud-left hud-left-inline" id="leftCount">还剩 0 件</span>
           <span id="comboTag" class="combo-tag"></span>
         </div>
       </div>

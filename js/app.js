@@ -616,9 +616,16 @@
 
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
+        /*
+         * 顺序很重要（2026-12 修正）：
+         * 原来先 layoutBoard() 再 renderSlot()。但卡槽是"两行 5 列"网格，
+         * 空的时候高度为 0，renderSlot 塞进 9 个格子后卡槽会突然长到 144px，
+         * 把棋盘压矮 —— 而布局是按"有空卡槽"时的高度算的，卡片就溢出了棋盘。
+         * 现在先 renderSlot 把卡槽撑开，再量尺寸做布局。
+         */
+        renderSlot();
         layoutBoard();
         renderBoard(true);
-        renderSlot();
         updateHud();
         startTimer();
         if (level === 1 && !Store.state.tutorialDone) {
@@ -672,27 +679,20 @@
     }
   }
 
-  /** 渲染时间条与数字 */
+  /** 渲染倒计时大数字（只保留时间，去掉进度条） */
   function renderTimer() {
-    const fill = $('#timeFill');
     const txt = $('#timeText');
     const row = $('#timeRow');
-    if (!fill || !txt) return;
+    if (!txt) return;
 
     const total = Math.max(1, state.timeLimit + state.timeBonus);
     const left = Math.max(0, state.timeLeft);
-    const pct = Math.max(0, Math.min(100, (left / total) * 100));
-
-    fill.style.width = pct + '%';
-
     const m = Math.floor(left / 60);
     const s = Math.floor(left % 60);
     txt.textContent = m + ':' + (s < 10 ? '0' + s : s);
 
     // 剩余 < 20% 变红，< 40% 变黄
     const ratio = left / total;
-    fill.classList.toggle('danger', ratio <= 0.2);
-    fill.classList.toggle('warn', ratio > 0.2 && ratio <= 0.4);
     txt.classList.toggle('danger', ratio <= 0.2);
     txt.classList.toggle('warn', ratio > 0.2 && ratio <= 0.4);
     if (row) row.classList.toggle('depleted', left <= 0);
@@ -1018,13 +1018,29 @@
     const n = state.slot.length;
     const left = cap - n;
 
+    const prevLeft = updateSlotWarning.prev;
+    updateSlotWarning.prev = left;
+
+    // 卡槽托盘同步变色，让"快满了"更醒目
+    const tray = $('#tray');
+    if (tray) {
+      tray.classList.toggle('tray-danger', left <= 1);
+      tray.classList.toggle('tray-caution', left === 2);
+    }
+    // 卡槽标题顺带显示"已放 N/9"，玩家能一眼看清放了多少
+    const label = document.querySelector('.tray-label');
+    if (label) label.textContent = '暂存卡槽 · 已放 ' + n + '/' + cap;
+
     warn.className = 'slot-warn';
     if (left <= 1) {
       warn.classList.add('danger');
       warn.textContent = left <= 0 ? '卡槽已满' : '只剩 1 格！';
+      // 卡槽告急要有声音提醒（只在首次进入告急状态时响，避免每次都响）
+      if (left === 1 && prevLeft !== 1 && prevLeft !== 0) Sound.warn();
     } else if (left === 2) {
       warn.classList.add('caution');
       warn.textContent = '只剩 2 格';
+      if (prevLeft !== 2) Sound.warn();
     } else {
       warn.textContent = '';
     }
@@ -1036,16 +1052,8 @@
   }
 
   function updateHud() {
-    const total = state.board ? state.board.tiles.length : 0;
     const remain = state.items.filter((it) => it.alive).length;
     const inSlot = state.slot.length;
-    const done = total - remain;
-    const pct = total ? Math.round((done / total) * 100) : 0;
-
-    const fill = $('#progressFill');
-    if (fill) fill.style.width = pct + '%';
-    const txt = $('#progressText');
-    if (txt) txt.textContent = pct + '%';
 
     const leftEl = $('#leftCount');
     if (leftEl) leftEl.textContent = '还剩 ' + remain + ' 件 · 槽内 ' + inSlot;
@@ -1074,6 +1082,7 @@
     if (state.slot.length >= cap) return;
 
     Sound.tap();
+    haptic(8);          // 点一张牌：轻微一震
     pushHistory();
 
     state.hintId = -1;
@@ -1183,6 +1192,7 @@
     });
 
     Sound.match(state.combo);
+    haptic(state.combo >= 2 ? [12, 28, 12, 28, 12] : [14, 24, 14]);
 
     await wait(260);
     const set = new Set(removeIdx);
@@ -2015,13 +2025,36 @@
     );
   }
 
+  /**
+   * 触感反馈。
+   *
+   * 2026-12 增强：
+   *  - iOS Safari 一直没有 navigator.vibrate，之前等于"完全没震动"。
+   *    现在给一个降级方案：用一次 4px 的快速抖屏（.haptic-hit）模拟"顿一下"。
+   *  - 部分安卓浏览器需要用户手势后才能震动，这里不额外处理（调用点都在手势内）。
+   *  - 安卓上把强度调大一点，短促单次更"脆"，连消用两次短震。
+   */
   function haptic(pattern) {
     if (!Store.state.haptic) return;
+
+    let done = false;
     if (navigator.vibrate) {
       try {
         navigator.vibrate(pattern);
+        done = true;
       } catch (e) {
         /* 忽略 */
+      }
+    }
+
+    // 没有 vibrate 的设备（iPhone / 部分桌面浏览器）：用视觉抖动代替
+    if (!done) {
+      const el = document.getElementById('app');
+      if (el) {
+        el.classList.remove('haptic-hit');
+        void el.offsetWidth;
+        el.classList.add('haptic-hit');
+        setTimeout(() => el.classList.remove('haptic-hit'), 130);
       }
     }
   }
@@ -2396,14 +2429,27 @@
     updateHomeProgress();
     renderMap();
 
-    // 首次交互解锁音频
-    const unlockOnce = () => {
-      Sound.unlock();
-      window.removeEventListener('pointerdown', unlockOnce);
-      window.removeEventListener('keydown', unlockOnce);
-    };
-    window.addEventListener('pointerdown', unlockOnce);
-    window.addEventListener('keydown', unlockOnce);
+    /*
+     * 音频解锁（2026-12 修正）
+     * ---------------------------------------------------------------------
+     * 原来只在第一次 pointerdown 时调用一次 Sound.unlock() 然后就解绑了。
+     * 手机上这个单次时机很容易失效：
+     *   - 首次手势可能发生在音频还没准备好的时候；
+     *   - 切到后台再回来，浏览器会把 AudioContext 挂起（suspended）；
+     *   - iOS 对"手势内同步 resume"的要求更严格。
+     * 结果就是玩家全程听不到声音。
+     *
+     * 现在改成：每次按下都尝试解锁（unlock 内部是幂等的，
+     * 已在 running 时不做事），并且页面重新可见时也恢复一次。
+     */
+    const tryUnlock = () => Sound.unlock();
+    window.addEventListener('pointerdown', tryUnlock, { passive: true });
+    window.addEventListener('touchstart', tryUnlock, { passive: true });
+    window.addEventListener('keydown', tryUnlock);
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) Sound.unlock();
+    });
 
     // 调试参数：?level=5 直接进关，?screen=map 直接看地图
     const q = new URLSearchParams(location.search);

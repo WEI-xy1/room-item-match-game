@@ -1616,64 +1616,54 @@ body {
 }
 
 /* =========================================================================
- * 倒计时（问题 2）
+ * 倒计时（2026-12 改版：只保留倒计时，用大号数字，不再有进度条）
  * -------------------------------------------------------------------------
- * 与收纳进度条上下两行分开，样式也做区分：
- *  - 收纳进度：暖橙色，向右增长（正反馈）
- *  - 倒计时：从绿到黄到红，长度递减（紧迫感）
+ * 用户要求：页面上原来有"收纳进度条 + 倒计时条"两个横条，太乱。
+ * 现在只保留一个倒计时，而且不再用横条样式，直接用清楚的大数字。
  * ========================================================================= */
 
 .hud-row-time {
-  margin-top: 5px;
+  margin-top: 4px;
+  justify-content: flex-start;
+  gap: 10px;
 }
 
-/* 时间条轨道更细，视觉上弱于收纳进度 */
-.hud-track-time {
-  height: 7px;
-  background: rgba(255, 255, 255, 0.62);
+/* 大号倒计时数字：这是 HUD 里唯一醒目的元素 */
+.time-big {
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  color: #2f6b45;
+  font-variant-numeric: tabular-nums;
+  transition: color 0.3s, transform 0.2s;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
-.hud-fill-time {
-  width: 100%;
-  background: linear-gradient(90deg, #6fc98d, #4aa96c);
-  transition: width 0.9s linear, background 0.4s;
+.time-big.warn {
+  color: #b87a11;
 }
 
-/* 剩余时间少时变黄 */
-.hud-fill-time.warn {
-  background: linear-gradient(90deg, #ffcf6b, #f5a623);
-}
-
-/* 即将耗尽变红并呼吸 */
-.hud-fill-time.danger {
-  background: linear-gradient(90deg, #ff8f7a, #e8452c);
+.time-big.danger {
+  color: #c93a22;
   animation: timePulse 1s ease-in-out infinite;
 }
 
 @keyframes timePulse {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.62; }
+  50% { opacity: 0.6; }
 }
-
-.hud-num-time {
-  min-width: 40px;
-  color: #4a7d5c;
-  transition: color 0.3s;
-}
-
-.hud-num-time.warn { color: #b87a11; }
-.hud-num-time.danger { color: #c93a22; }
 
 /* 加时按钮：小巧的圆形 + 号 */
 .time-add {
   flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 1.5px solid rgba(120, 170, 140, 0.7);
   background: rgba(255, 255, 255, 0.9);
   color: #3f8a5c;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 900;
   line-height: 1;
   display: flex;
@@ -1689,14 +1679,18 @@ body {
   background: #eaf7ef;
 }
 
-/* 时间耗尽：整条变灰 */
-.hud-row-time.depleted .hud-fill-time {
-  background: #d9cfc4;
-  animation: none;
+/* 同一行里右侧的剩余件数 */
+.hud-left-inline {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: #9d8267;
+  white-space: nowrap;
 }
 
-.hud-row-time.depleted .hud-num-time {
+/* 时间耗尽：变灰 */
+.hud-row-time.depleted .time-big {
   color: #b8a696;
+  animation: none;
 }
 
 /* 时间弹窗里的选项卡片 */
@@ -1862,4 +1856,123 @@ body {
   .tile.drop-in {
     animation: none !important;
   }
+}
+
+/* =========================================================================
+ * 触感（问题 5）—— 没有 vibrate 的设备用轻抖替代
+ * ========================================================================= */
+@keyframes hapticShake {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-2.5px) translateY(1px); }
+  50% { transform: translateX(2.5px) translateY(-1px); }
+  75% { transform: translateX(-1.5px); }
+  100% { transform: translateX(0); }
+}
+
+#app.haptic-hit {
+  animation: hapticShake 0.13s ease-out;
+}
+
+/* =========================================================================
+ * 卡槽强化（问题 6）
+ * -------------------------------------------------------------------------
+ * 玩家反馈：卡槽在底部太不起眼，注意力全在上面，看不清自己选了什么。
+ * 处理：
+ *   1. 卡槽整体加高、加深边框、加内阴影，让它成为一块"托盘"
+ *   2. 槽位从 35px 放大到 ~40px（受宽度限制，用更大的圆角和更亮的描边）
+ *   3. 已放入的卡片加一圈明显的白边和投影，看得清
+ *   4. 卡槽上方加一条醒目的横条，写着「暂存卡槽 · 已放 N/9」
+ * ========================================================================= */
+
+.tray-head {
+  margin-bottom: 2px;
+}
+
+.tray-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #8a5a2b;
+  letter-spacing: 0.4px;
+}
+
+.tray {
+  gap: 5px;
+  padding: 7px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fffdf8 0%, #fdf2e2 100%);
+  border: 2px solid rgba(196, 150, 104, 0.85);
+  box-shadow:
+    0 4px 0 rgba(190, 155, 118, 0.55),
+    0 8px 18px rgba(140, 100, 60, 0.16),
+    inset 0 2px 5px rgba(150, 110, 80, 0.1);
+}
+
+.slot {
+  border-radius: 11px;
+  border: 1.5px dashed rgba(190, 155, 118, 0.95);
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.slot-tile {
+  border-radius: 9px;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 5px rgba(110, 75, 45, 0.28);
+  font-size: clamp(15px, 5.2vw, 25px);
+}
+
+/* 卡槽告急时整块托盘描边变色，更明显 */
+.tray.tray-caution {
+  border-color: rgba(240, 170, 60, 0.95);
+}
+.tray.tray-danger {
+  border-color: rgba(230, 84, 70, 0.95);
+  animation: trayPulse 0.8s ease-in-out infinite;
+}
+
+@keyframes trayPulse {
+  0%, 100% { box-shadow: 0 4px 0 rgba(190, 155, 118, 0.55), 0 0 0 0 rgba(230, 84, 70, 0.4); }
+  50% { box-shadow: 0 4px 0 rgba(190, 155, 118, 0.55), 0 0 0 6px rgba(230, 84, 70, 0); }
+}
+
+/* =========================================================================
+ * 卡槽两行布局（问题 6 续）—— 让格子明显变大
+ * -------------------------------------------------------------------------
+ * 一行 9 格时每格只有 34px，图标看不清、也不起眼。
+ * 改成 5 列 × 2 行：每格约 58px，图标放大近一倍，卡槽本身也成了
+ * 视觉上明显的一块"收纳盘"。
+ * ========================================================================= */
+
+.tray {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px;
+  max-width: 340px;
+  margin: 0 auto;
+}
+
+.slot {
+  aspect-ratio: 1 / 1;
+  border-radius: 13px;
+}
+
+.slot-tile {
+  border-radius: 10px;
+  font-size: clamp(20px, 6.4vw, 30px);
+}
+
+/* "看广告"标签随格子放大 */
+.slot-ad-next::after {
+  font-size: clamp(10px, 2.8vw, 12px);
+  padding: 3px 5px;
+  border-radius: 6px;
+}
+
+.slot-ad-wait .slot-lock {
+  font-size: clamp(14px, 4vw, 18px);
+}
+
+/* 底部道具区稍微收一点，给卡槽腾出空间 */
+.bottom {
+  padding-top: 2px;
 }

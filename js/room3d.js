@@ -173,6 +173,135 @@
   };
 
   /* ------------------------------------------------------------------
+   * 房间"丰满度"增强（2026-12 追加）
+   * -----------------------------------------------------------------
+   * 用户反馈：房间元素太少，通关后没有"房间真的满了"的成就感。
+   *
+   * 做法：给每个房间补上生活感装饰（窗帘、绿植、挂画、边几等）。
+   * 其中一部分带 full: true —— 只有三关全部通关（n>=3）才显示，
+   * 这样三关全通时房间会明显"多出一堆东西"，配合完成弹窗与音效，
+   * 形成"终于收拾干净了"的满足感。
+   * ------------------------------------------------------------------ */
+  const ENRICH = {
+    bedroom: {
+      decor: [
+        { t: 'curtains', onWall: true, x: 96, y: 96, z: -144, s: 1.0 },
+        { t: 'wallPicture', onWall: true, x: -152, y: 120, z: -148, s: 0.7 }
+      ],
+      extras: [
+        { t: 'plant', x: -148, y: 0, z: -110, s: 0.85 },
+        { t: 'sideTable', x: 150, y: 0, z: 64, s: 0.8, full: true },
+        { t: 'plant', x: 152, y: 0, z: -112, s: 0.72, full: true }
+      ]
+    },
+    kitchen: {
+      decor: [
+        { t: 'wallClock', onWall: true, x: -20, y: 190, z: -148, s: 0.9 },
+        { t: 'curtains', onWall: true, x: -86, y: 96, z: -144, s: 0.95 }
+      ],
+      extras: [
+        { t: 'plant', x: 150, y: 0, z: -110, s: 0.8 },
+        { t: 'sideTable', x: 150, y: 0, z: 74, s: 0.8, full: true },
+        { t: 'rug', x: 10, y: 0, z: 104, s: 1.0, full: true }
+      ]
+    },
+    bathroom: {
+      decor: [
+        { t: 'wallClock', onWall: true, x: -24, y: 182, z: -148, s: 0.8 },
+        { t: 'curtains', onWall: true, x: 104, y: 96, z: -144, s: 0.85 }
+      ],
+      extras: [
+        { t: 'plant', x: 150, y: 0, z: -110, s: 0.8 },
+        { t: 'sideTable', x: 150, y: 0, z: 70, s: 0.75, full: true },
+        { t: 'plant', x: -150, y: 0, z: 104, s: 0.7, full: true }
+      ]
+    },
+    study: {
+      decor: [
+        { t: 'curtains', onWall: true, x: 104, y: 96, z: -144, s: 0.95 },
+        { t: 'wallPicture', onWall: true, x: -140, y: 128, z: -148, s: 0.82 }
+      ],
+      extras: [
+        { t: 'plant', x: 150, y: 0, z: -110, s: 0.85 },
+        { t: 'sideTable', x: -150, y: 0, z: 62, s: 0.8, full: true },
+        { t: 'plant', x: -150, y: 0, z: 104, s: 0.74, full: true }
+      ]
+    },
+    living: {
+      decor: [
+        { t: 'window', onWall: true, x: 26, y: 96, z: -146, s: 1.0 },
+        { t: 'curtains', onWall: true, x: 26, y: 96, z: -143, s: 0.95 },
+        { t: 'wallClock', onWall: true, x: 150, y: 186, z: -148, s: 0.9 }
+      ],
+      extras: [
+        { t: 'plant', x: -150, y: 0, z: -112, s: 0.9 },
+        { t: 'sideTable', x: 150, y: 0, z: 60, s: 0.82, full: true },
+        { t: 'plant', x: 150, y: 0, z: -110, s: 0.78, full: true }
+      ]
+    },
+    balcony: {
+      decor: [
+        { t: 'curtains', onWall: true, x: 0, y: 96, z: -143, s: 1.5 }
+      ],
+      extras: [
+        { t: 'plant', x: -152, y: 0, z: -112, s: 0.82 },
+        { t: 'plant', x: 150, y: 0, z: -110, s: 0.82 },
+        { t: 'sideTable', x: -150, y: 0, z: 96, s: 0.74, full: true }
+      ]
+    },
+    entry: {
+      decor: [
+        { t: 'wallClock', onWall: true, x: -40, y: 190, z: -148, s: 0.88 },
+        { t: 'curtains', onWall: true, x: 0, y: 96, z: -144, s: 1.1 }
+      ],
+      extras: [
+        { t: 'plant', x: 150, y: 0, z: -112, s: 0.82 },
+        { t: 'plant', x: -150, y: 0, z: 100, s: 0.74, full: true }
+      ]
+    },
+    kids: {
+      decor: [
+        { t: 'window', onWall: true, x: 0, y: 96, z: -146, s: 1.0 },
+        { t: 'curtains', onWall: true, x: 0, y: 96, z: -143, s: 0.95 }
+      ],
+      extras: [
+        { t: 'plant', x: 150, y: 0, z: -110, s: 0.8 },
+        { t: 'sideTable', x: -150, y: 0, z: 72, s: 0.75, full: true },
+        { t: 'boxes', x: 150, y: 0, z: 90, s: 0.55, full: true }
+      ]
+    },
+    laundry: {
+      decor: [
+        { t: 'wallClock', onWall: true, x: 12, y: 190, z: -148, s: 0.85 },
+        { t: 'curtains', onWall: true, x: -92, y: 96, z: -144, s: 0.9 }
+      ],
+      extras: [
+        { t: 'plant', x: -150, y: 0, z: -112, s: 0.8 },
+        { t: 'boxes', x: 150, y: 0, z: -104, s: 0.7, full: true },
+        { t: 'sideTable', x: 150, y: 0, z: 66, s: 0.72, full: true }
+      ]
+    },
+    attic: {
+      decor: [
+        { t: 'wallClock', onWall: true, x: 110, y: 190, z: -148, s: 0.85 },
+        { t: 'curtains', onWall: true, x: 0, y: 96, z: -144, s: 1.0 }
+      ],
+      extras: [
+        { t: 'plant', x: -152, y: 0, z: -112, s: 0.78 },
+        { t: 'boxes', x: 150, y: 0, z: 40, s: 0.72, full: true },
+        { t: 'sideTable', x: 150, y: 0, z: 104, s: 0.7, full: true }
+      ]
+    }
+  };
+
+  for (const ek of Object.keys(ENRICH)) {
+    const er = ROOMS[ek];
+    if (!er) continue;
+    er.decor = (er.decor || []).concat(ENRICH[ek].decor || []);
+    er.extras = (er.extras || []).concat(ENRICH[ek].extras || []);
+  }
+
+  /* ------------------------------------------------------------------
    * 投影
    * ------------------------------------------------------------------
    * 参数说明（这是房间"看着像不像一个房间"的关键）：
@@ -250,7 +379,8 @@
       washer: [90, 110, 88], dryingRack: [120, 120, 94], bottleShelf: [120, 120, 92],
       laundryBasket: [90, 80, 56],
       boxes: [130, 110, 86], grandClock: [64, 130, 106], ladder: [80, 140, 112],
-      wallClock: [46, 46, 32], wallPicture: [60, 48, 36], window: [150, 150, 100]
+      wallClock: [46, 46, 32], wallPicture: [60, 48, 36], window: [150, 150, 100],
+      curtains: [190, 160, 112]
     };
     const sp = BASE[item.t] || [100, 100, 90];
     const h = sp[2] * (item.s || 1);
@@ -373,7 +503,16 @@
     return { minX, minY, maxX, maxY };
   }
 
-  function render(key, cleared, rotDeg) {
+  /**
+   * 构建场景内容（不含外层 svg 容器）。
+   * 返回 { svg, r }。
+   *
+   * 说明：早先每次 render 都会按"当前角度的内容包围盒"来定 viewBox。
+   * 这导致旋转时画框不停变形（-62° 时 406×428，0° 时 422×367），
+   * 房间看起来在放大/缩小/拉伸 —— 用户反馈的"旋转后变形"正是这个。
+   * 现在改为对多个角度求并集作为固定取景，旋转时画框不动。
+   */
+  function buildScene(key, cleared, rotDeg) {
     const r = ROOMS[key] || ROOMS.bedroom;
     const n = Math.max(0, Math.min(3, cleared | 0));
     const yawDeg = rotDeg == null ? -16 : rotDeg;
@@ -489,8 +628,15 @@
 
     // ---- 内容：装饰 → 环境 → 家具（按 z 从远到近排序） ----
     const all = [];
-    (r.decor || []).forEach((d) => all.push({ item: d, unlocked: true, kind: 'decor' }));
-    (r.extras || []).forEach((e) => all.push({ item: e, unlocked: true, kind: 'extra' }));
+    (r.decor || []).forEach((d) => {
+      // 带 full 标记的装饰只在"三关全通"时出现——让人感觉房间被填满了
+      if (d.full && n < 3) return;
+      all.push({ item: d, unlocked: true, kind: 'decor' });
+    });
+    (r.extras || []).forEach((e) => {
+      if (e.full && n < 3) return;
+      all.push({ item: e, unlocked: true, kind: 'extra' });
+    });
     r.furn.forEach((f, i) => all.push({ item: f, unlocked: i < n, kind: 'furn' }));
 
     all.sort((a, b) => (a.item.z || 0) - (b.item.z || 0));
@@ -507,20 +653,63 @@
     const vbW = Math.max(90, bd.maxX - bd.minX + pad * 2);
     const vbH = Math.max(90, bd.maxY - bd.minY + pad * 2);
 
+    return {
+      svg: svg,
+      r: r,
+      // 当前角度的内容包围盒（供外层固定取景时取并集）
+      box: { x: vbX, y: vbY, w: vbW, h: vbH }
+    };
+  }
+
+  /* 固定取景：在几个代表角度上求并集，得到一个对任何旋转角都适用的 viewBox。
+     只算一次并缓存，避免拖动时反复计算。 */
+  const FRAME_CACHE = Object.create(null);
+
+  /** 采样角度：覆盖旋转允许范围 [-62, 62] */
+  const FRAME_ANGLES = [-62, -45, -24, 0, 24, 45, 62];
+
+  function frameFor(key, cleared) {
+    const ck = key + '|' + cleared;
+    if (FRAME_CACHE[ck]) return FRAME_CACHE[ck];
+
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const deg of FRAME_ANGLES) {
+      const b = buildScene(key, cleared, deg).box;
+      if (b.x < minX) minX = b.x;
+      if (b.y < minY) minY = b.y;
+      if (b.x + b.w > maxX) maxX = b.x + b.w;
+      if (b.y + b.h > maxY) maxY = b.y + b.h;
+    }
+    // 再留一点余量，避免旋转到极角时贴边
+    const margin = 10;
+    const frame = {
+      x: minX - margin,
+      y: minY - margin,
+      w: maxX - minX + margin * 2,
+      h: maxY - minY + margin * 2
+    };
+    FRAME_CACHE[ck] = frame;
+    return frame;
+  }
+
+  function render(key, cleared, rotDeg) {
+    const sc = buildScene(key, cleared, rotDeg);
+    const fr = frameFor(key, cleared);
+
     return (
       '<div class="r3-stage" data-room="' + key + '">' +
-      '<svg class="r3-canvas" viewBox="' + vbX.toFixed(1) + ' ' + vbY.toFixed(1) + ' ' +
-      vbW.toFixed(1) + ' ' + vbH.toFixed(1) + '" ' +
+      '<svg class="r3-canvas" viewBox="' + fr.x.toFixed(1) + ' ' + fr.y.toFixed(1) + ' ' +
+      fr.w.toFixed(1) + ' ' + fr.h.toFixed(1) + '" ' +
       'preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">' +
       '<defs>' +
       '<radialGradient id="vig" cx="0.5" cy="0.45" r="0.72">' +
       '<stop offset="0.55" stop-color="#000" stop-opacity="0"/>' +
-      '<stop offset="1" stop-color="' + r.ink + '" stop-opacity="0.07"/>' +
+      '<stop offset="1" stop-color="' + sc.r.ink + '" stop-opacity="0.07"/>' +
       '</radialGradient>' +
       '</defs>' +
-      svg +
-      '<rect x="' + vbX.toFixed(1) + '" y="' + vbY.toFixed(1) + '" width="' + vbW.toFixed(1) +
-      '" height="' + vbH.toFixed(1) + '" fill="url(#vig)"/>' +
+      sc.svg +
+      '<rect x="' + fr.x.toFixed(1) + '" y="' + fr.y.toFixed(1) + '" width="' + fr.w.toFixed(1) +
+      '" height="' + fr.h.toFixed(1) + '" fill="url(#vig)"/>' +
       '</svg>' +
       '</div>'
     );
