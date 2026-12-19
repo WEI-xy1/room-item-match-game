@@ -1623,14 +1623,36 @@ body {
  * ========================================================================= */
 
 .hud-row-time {
+  position: relative;
   margin-top: 4px;
-  justify-content: flex-start;
-  gap: 10px;
+  justify-content: center;
+  gap: 0;
+  min-height: 46px;
+}
+
+/* 倒计时居中：数字本身在页面正中，加时按钮贴在它右侧（绝对定位，不参与居中） */
+.time-center {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.time-center .time-add {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  margin-left: 10px;
+  transform: translateY(-50%);
+}
+
+.time-center .time-add:active {
+  transform: translateY(-50%) scale(0.9);
 }
 
 /* 大号倒计时数字：这是 HUD 里唯一醒目的元素 */
 .time-big {
-  font-size: 30px;
+  font-size: 40px;
   font-weight: 900;
   line-height: 1;
   letter-spacing: 0.5px;
@@ -1679,9 +1701,12 @@ body {
   background: #eaf7ef;
 }
 
-/* 同一行里右侧的剩余件数 */
+/* 同一行里左侧的剩余件数：绝对定位，不参与居中计算 */
 .hud-left-inline {
-  margin-left: auto;
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  transform: translateY(-50%);
   font-size: 10.5px;
   color: #9d8267;
   white-space: nowrap;
@@ -1958,7 +1983,17 @@ body {
 
 .slot-tile {
   border-radius: 10px;
-  font-size: clamp(20px, 6.4vw, 30px);
+  /* 图标要占满格子：原来 25px 的图标放在 57px 的格子里显得空，
+     玩家"看不清自己选了什么"。改成随视口放大到约格子的 60%。 */
+  font-size: clamp(28px, 9vw, 40px);
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(110, 75, 45, 0.25);
+}
+
+/* 图标本身居中、不换行 */
+.slot-tile span {
+  display: block;
+  line-height: 1;
 }
 
 /* "看广告"标签随格子放大 */

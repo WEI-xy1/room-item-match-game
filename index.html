@@ -112,12 +112,13 @@
       </header>
 
       <div class="hud">
-        <!-- 只保留倒计时，用大号数字直接显示（不要进度条样式） -->
+        <!-- 倒计时居中：去掉"剩余时间"字样，只剩大号数字 + 加时按钮 -->
         <div class="hud-row hud-row-time" id="timeRow">
-          <span class="hud-label">剩余时间</span>
-          <span class="time-big" id="timeText">0:00</span>
-          <button class="time-add" id="timeAddBtn" data-action="time-add" aria-label="加时">＋</button>
           <span class="hud-left hud-left-inline" id="leftCount">还剩 0 件</span>
+          <span class="time-center">
+            <span class="time-big" id="timeText">0:00</span>
+            <button class="time-add" id="timeAddBtn" data-action="time-add" aria-label="加时">＋</button>
+          </span>
           <span id="comboTag" class="combo-tag"></span>
         </div>
       </div>
