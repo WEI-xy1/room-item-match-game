@@ -79,9 +79,17 @@ class CDP {
   `);
   await sleep(1200);
 
-  const readVb = () => c.ev("document.querySelector('.r3-stage svg').getAttribute('viewBox')");
+  /*
+   * 注意：viewBox 现在被故意固定住（防"旋转时画面拉伸变形"），
+   * 所以不能再靠"viewBox 变没变"来判断有没有转。
+   * 改成取 SVG 内容（家具的屏幕坐标会变）作为指纹。
+   */
+  const readSig = () => c.ev(
+    "(function(){var s=document.querySelector('.r3-stage svg'); if(!s) return ''; " +
+    "var g=s.querySelector('.r3-node'); return g ? g.getAttribute('style') + '|' + s.innerHTML.length : ''; })()"
+  );
 
-  let prev = await readVb();
+  let prev = await readSig();
   console.log('起始: ' + prev);
 
   // 连续拖 4 次，每次都应该生效
@@ -105,7 +113,7 @@ class CDP {
     await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await sleep(350);
 
-    const now = await readVb();
+    const now = await readSig();
     console.log('第 ' + round + ' 次拖动: ' + now + '  ' + (now !== prev ? '✅ 变化' : '❌ 无变化'));
     prev = now;
 

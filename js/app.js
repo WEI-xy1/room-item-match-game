@@ -640,6 +640,7 @@
   /** 启动计时器（每关开局调用一次） */
   function startTimer() {
     stopTimer();
+    timePaused = false;
     state.timeUp = false;
     timeDeadline = Date.now() + state.timeLeft * 1000;
     renderTimer();
@@ -657,6 +658,32 @@
       clearInterval(timeTicker);
       timeTicker = 0;
     }
+  }
+
+  /**
+   * 暂停计时（看广告、加时弹窗等临时场景用），把当前剩余秒数冻结下来。
+   * 与 stopTimer 的区别：stopTimer 用于一局结束（判负/通关），
+   * pauseTimer 只是暂时停，之后 resumeTimer 会接着走。
+   */
+  function pauseTimer() {
+    if (timePaused) return;
+    if (timeTicker) {
+      // 只有计时器还在跑时才需要从死线回算，否则 state.timeLeft 本身就是最新的
+      state.timeLeft = Math.max(0, Math.ceil((timeDeadline - Date.now()) / 1000));
+      stopTimer();
+    }
+    timePaused = true;
+    renderTimer();
+  }
+
+  /** 恢复计时（广告结束等场景） */
+  function resumeTimer() {
+    if (!timePaused) return;
+    timePaused = false;
+    // 已经判负（失败弹窗里看广告）或时间已经耗尽时不要自作主张重开，
+    // 那两种情况由各自的复活逻辑负责 startTimer()
+    if (state.over || state.timeUp) return;
+    startTimer();
   }
 
   /** 每秒推进 */
@@ -738,6 +765,10 @@
   function openTimeOffer() {
     if (state.over && state.loseReason !== 'time') return;
 
+    /* 打开加时面板时暂停倒计时：玩家在思考要不要花金币/看广告时，
+       不应该被白扣时间。关闭面板（或加时完成）时会 resumeTimer()。 */
+    pauseTimer();
+
     const coins = Store.state.coins || 0;
     const canCoin = coins >= Levels.COIN_TIME_COST;
     const left = Math.max(0, state.timeLeft);
@@ -777,10 +808,60 @@
   }
 
   /**
+   * 固定的棋盘"取景跨度"。
+   * -------------------------------------------------------------------------
+   * 之前 layoutBoard 用的是「当前这一关棋盘的实际跨度」来算格子大小。
+   * 结果是：第 1 关牌少、跨度小（4.3×6.2）→ 卡片 73px；
+   *        第 2 关牌多、跨度大（5.4×7.3）→ 卡片 62px；
+   *        第 13 关（6.3×8.4）→ 卡片 55px。
+   * 玩家看到的就是"第 1 关还挺大，第 2 关突然变小"，同一个游戏卡片大小跳来跳去。
+   *
+   * 现在改成：按当前屏幕长宽比，取 30 关里"最大网格"对应的跨度作为固定取景。
+   * 这样同一台设备上不管哪一关，卡片大小都完全一致；换设备也能用满屏幕。
+   * 不能写死 6×8：宽屏（如 430×932）会选出 7 列或 5 列 ×9 行，写死就会溢出。
+   */
+  const K_TILE = 0.95;
+  const FRAME_CACHE = Object.create(null);
+
+  /**
+   * 按长宽比算固定取景跨度。
+   * 网格最大列/行来自 Levels.fitGrid（与真正开局同一套逻辑），
+   * 跨度 = (列数-1) + 最大抖动(0.48) + 卡片系数(K)。
+   */
+  function boardFrame(aspect) {
+    const key = aspect.toFixed(3);
+    if (FRAME_CACHE[key]) return FRAME_CACHE[key];
+
+    let maxCols = 3, maxRows = 3;
+    for (let lv = 1; lv <= Levels.TOTAL_LEVELS; lv++) {
+      const row = levelData(lv);
+      let area = 48;
+      try {
+        area = Math.ceil(Levels.levelConfig(lv, row.h).areaF);
+      } catch (e) { /* 保持默认 */ }
+      const g = Levels.fitGrid(Math.max(16, area), aspect);
+      if (g.cols > maxCols) maxCols = g.cols;
+      if (g.rows > maxRows) maxRows = g.rows;
+    }
+
+    const frame = {
+      spanX: maxCols - 1 + 0.48 + K_TILE,
+      spanY: maxRows - 1 + 0.48 + K_TILE,
+      cols: maxCols,
+      rows: maxRows,
+      k: K_TILE
+    };
+    FRAME_CACHE[key] = frame;
+    return frame;
+  }
+
+  /**
    * 计算每张卡的像素位置。
-   * 用“所有牌的坐标包围盒”来定格子大小，保证：
+   * 用「固定取景跨度」把格子大小算成一个和关卡无关的常数，
+   * 保证：
+   *   - 每一关的卡片大小完全一致（不会第 1 关大、第 2 关小）
    *   - 卡片永远完整落在棋盘区内，不会被裁掉
-   *   - 棋盘被尽量填满（而不是固定按 6×5 留出一大片空白）
+   *   - 棋盘在这块固定的格子上居中
    */
   function layoutBoard() {
     const board = $('#board');
@@ -813,20 +894,28 @@
       if (it.y > maxY) maxY = it.y;
     }
 
-    // 卡片相对格子的尺寸系数（0.9 表示略小于格子，能看出层叠）
-    const K = 0.9;
+    // 按当前屏幕长宽比取固定取景（同一设备上各关一致）
+    const frame = boardFrame(estimateBoardAspect());
+    const K = frame.k;
+
+    // 卡片相对格子的尺寸系数（0.95 表示略小于格子，能看出层叠）
     const padX = 4;
     const padY = 4;
 
+    // 用固定跨度算格子，而不是这一关的实际跨度
+    const cell = Math.max(24, Math.min(
+      (w - padX * 2) / frame.spanX,
+      (h - padY * 2) / frame.spanY
+    ));
+
+    // 这一关的牌可能比固定跨度小：按实际跨度居中
     const spanX = maxX - minX + K;
     const spanY = maxY - minY + K;
-
-    const cell = Math.max(24, Math.min((w - padX * 2) / spanX, (h - padY * 2) / spanY));
 
     state.layout = {
       cell: cell,
       k: K,
-      // 让卡片包围盒在棋盘区里居中
+      // 让卡片包围盒在棋盘区里居中（用实际跨度，不是固定跨度）
       ox: (w - spanX * cell) / 2 - minX * cell,
       oy: (h - spanY * cell) / 2 - minY * cell,
       size: cell * K
@@ -1454,6 +1543,12 @@
     Store.state.stats.ads++;
     Store.save();
 
+    /* 看广告时暂停倒计时：
+       否则玩家看 5 秒广告会被白扣 5 秒，这既不公平，
+       也会让人看到"看广告时倒计时还在走"而不敢看。
+       注意：失败态（state.over）下计时器本来就已经停了，pauseTimer 是幂等的。 */
+    pauseTimer();
+
     // 埋点：广告开始
     if (window.Analytics) {
       Analytics.track('ad_show', {
@@ -1500,7 +1595,13 @@
             reason: reason || ''
           });
         }
-        setTimeout(() => onDone && onDone(), 180);
+        setTimeout(() => {
+          // 先恢复计时，再执行奖励回调。
+          // 如果当前是失败态（over=true），resumeTimer 不会重开计时，
+          // 由回调里各自的复活逻辑去 startTimer()。
+          resumeTimer();
+          onDone && onDone();
+        }, 180);
       }
     }, 1000);
 
@@ -1516,6 +1617,8 @@
           reason: reason || ''
         });
       }
+      // 中途关掉也一样要恢复计时
+      resumeTimer();
       toast('已跳过广告');
     };
   }
@@ -2247,6 +2350,8 @@
         }
         hideOverlay();
         Sound.coin ? Sound.coin() : Sound.click();
+        // 加时面板里点了金币加时：面板关闭后要把计时恢复（openTimeOffer 时暂停过）
+        resumeTimer();
         toast('花了 ' + cost + ' 金币，+' + gained + ' 秒');
         if (window.Analytics) {
           Analytics.track('time_bonus', {
@@ -2275,6 +2380,8 @@
           renderMap();
         } else {
           hideOverlay();
+          // 关掉加时面板 → 计时继续走
+          resumeTimer();
         }
         break;
 
@@ -2306,6 +2413,11 @@
           if (lost) {
             // 从失败状态复活：扩容后继续
             state.over = false;
+            state.loseReason = '';
+            /* 关键修复（2026-12）：失败时 loseLevel 调用了 stopTimer()，
+               这里复活后必须把计时器重新起来，否则倒计时会一直停在
+               死亡那一刻的秒数（玩家看到的就是"停住不动"）。 */
+            startTimer();
             renderSlot();
             updateHud();
             toast('已解锁一格卡槽，继续！');
@@ -2333,6 +2445,9 @@
           state.slotAdUsedThisLevel = true;
           Sound.unlockSlot();
           state.over = false;
+          state.loseReason = '';
+          // 同上：失败复活后要重新计时
+          startTimer();
           renderSlot();
           updateHud();
           toast('已解锁一格卡槽，继续！');
