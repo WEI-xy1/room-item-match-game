@@ -881,7 +881,9 @@
       el.style.width = L.size + 'px';
       el.style.height = L.size + 'px';
       el.style.zIndex = String(10 + item.z);
-      el.style.fontSize = Math.round(L.size * 0.5) + 'px';
+      /* 图标占卡片的比例。原来是 0.5（51px 的卡片里图标只有 34px），
+         玩家反馈"挑东西费劲"。提高到 0.62，图标约 42px，更好认。 */
+      el.style.fontSize = Math.round(L.size * 0.62) + 'px';
       el.style.setProperty('--rot', ((item.id * 37) % 9 - 4) * 0.6 + 'deg');
 
       el.innerHTML = '<span class="tile-ico">' + p.icon + '</span>';
@@ -1133,7 +1135,7 @@
     ghost.style.top = a.top + 'px';
     ghost.style.width = a.width + 'px';
     ghost.style.height = a.height + 'px';
-    ghost.style.fontSize = Math.round(a.width * 0.5) + 'px';
+    ghost.style.fontSize = Math.round(a.width * 0.62) + 'px';
 
     const cx = b.left + b.width / 2 - (a.left + a.width / 2);
     const cy = b.top + b.height / 2 - (a.top + a.height / 2);

@@ -91,6 +91,16 @@ function main() {
     }
   }
 
+  /* 给 index.html 里的资源 URL 追加内容哈希版本号。
+     GitHub Pages 的 CSS/JS 缓存是 max-age=600，手机上很容易一直用旧缓存，
+     表现就是"改了但看不到变化"。加 ?v=哈希 后每次内容变化都会强制重新下载。 */
+  try {
+    const { execFileSync } = require('child_process');
+    execFileSync(process.execPath, [path.join(__dirname, 'stamp-version.js')], { stdio: 'inherit' });
+  } catch (e) {
+    console.log('  [警告] 版本号标记失败：' + e.message);
+  }
+
   const total = dirSize(OUT);
 
   console.log('\n' + '='.repeat(50));
