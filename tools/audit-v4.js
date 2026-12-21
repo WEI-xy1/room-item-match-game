@@ -62,6 +62,13 @@ class CDP {
   await c.send('Page.navigate', { url: BASE + '/' });
   await sleep(2300);
 
+  // 线上网络慢，轮询等模块就绪（本地一般是立刻好）
+  for (let i = 0; i < 60; i++) {
+    const ok = await c.ev("!!(window.Engine && window.Levels && window.Store && window.__RIMG)");
+    if (ok) break;
+    await sleep(400);
+  }
+
   /* ---------- 1. 全 30 关卡片尺寸一致 ---------- */
   const sizes = [];
   for (let lv = 1; lv <= 30; lv++) {
