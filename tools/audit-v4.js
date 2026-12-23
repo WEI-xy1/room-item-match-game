@@ -84,7 +84,7 @@ class CDP {
   const uniqFont = [...new Set(sizes.map((s) => s.font))];
   log(uniqTile.length === 1, '30 关卡片尺寸完全一致', 'sizes=' + uniqTile.join(','));
   log(uniqFont.length === 1, '30 关图标字号完全一致', 'fonts=' + uniqFont.join(','));
-  log(sizes[0].tile >= 55, '卡片足够大（>=55px）', 'L1=' + sizes[0].tile + 'px, L30=' + sizes[29].tile + 'px');
+  log(sizes[0].tile >= 65, '卡片够大（>=65px，第 1 关不再被压小）', 'L1=' + sizes[0].tile + 'px, L30=' + sizes[29].tile + 'px');
 
   /* ---------- 2. 卡槽解锁广告：倒计时暂停，广告后恢复 ---------- */
   await c.ev(`Store.reset(); Store.state.tutorialDone = true; Store.state.unlocked = 30; Store.save(); window.__RIMG.startLevel(2);`, true);

@@ -820,24 +820,27 @@
    * 这样同一台设备上不管哪一关，卡片大小都完全一致；换设备也能用满屏幕。
    * 不能写死 6×8：宽屏（如 430×932）会选出 7 列或 5 列 ×9 行，写死就会溢出。
    */
-  const K_TILE = 0.95;
+  const K_TILE = 0.98;
   const FRAME_CACHE = Object.create(null);
 
   /**
    * 按长宽比算固定取景跨度。
    * 网格最大列/行来自 Levels.fitGrid（与真正开局同一套逻辑），
-   * 跨度 = (列数-1) + 最大抖动(0.48) + 卡片系数(K)。
+   * 跨度 = (列数-1) + 最大抖动(2×jitter) + 卡片系数(K)。
    */
   function boardFrame(aspect) {
     const key = aspect.toFixed(3);
     if (FRAME_CACHE[key]) return FRAME_CACHE[key];
 
     let maxCols = 3, maxRows = 3;
+    let jitter = 0.08;
     for (let lv = 1; lv <= Levels.TOTAL_LEVELS; lv++) {
       const row = levelData(lv);
-      let area = 48;
+      let area = 30;
       try {
-        area = Math.ceil(Levels.levelConfig(lv, row.h).areaF);
+        const cfg = Levels.levelConfig(lv, row.h);
+        area = Math.ceil(cfg.areaF);
+        jitter = Math.max(jitter, cfg.jitter || 0);
       } catch (e) { /* 保持默认 */ }
       const g = Levels.fitGrid(Math.max(16, area), aspect);
       if (g.cols > maxCols) maxCols = g.cols;
@@ -845,8 +848,8 @@
     }
 
     const frame = {
-      spanX: maxCols - 1 + 0.48 + K_TILE,
-      spanY: maxRows - 1 + 0.48 + K_TILE,
+      spanX: maxCols - 1 + jitter * 2 + K_TILE,
+      spanY: maxRows - 1 + jitter * 2 + K_TILE,
       cols: maxCols,
       rows: maxRows,
       k: K_TILE

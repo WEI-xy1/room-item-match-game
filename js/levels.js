@@ -94,18 +94,26 @@
    * 同目标下高关会天然更难，反解出的 h 反而要后退；
    * 去掉偏置后「同一 h = 同一难度」，标定可复现、可验证。
    *
-   * depthF 上限从 2.1 提到 3.6、tiles 上限从 96 提到 180：
-   * 浅堆盘面的通过率最低只能压到 ~4%，够不到 1% 的目标，
-   * 因此把“堆叠深度”这一维拉开，让 1% 落在 h<1 的内部而不是边界。
+   * 网格上限压到 5 列 × 6 行（30 格）：卡片要放在格子里，
+   *   6 列 / 8 行时格子只有 ~58px、卡片只有 57px；
+   *   压到 5×6 后格子能到 ~72px，卡片回到第 1 关原本的 73px 水平。
+   *   （玩家反馈"第 1 关的物品没有很小，第 2 关直接变小"——
+   *     之前各关用各自实际跨度算格子，导致卡片大小逐关变化。）
+   * 牌数不再靠"摊开更多格子"变难（网格封顶了），改由 depthF 拉开：
+   *   depthF 上限 3.6 → 6.0（30 格 × 6 层 = 180 张牌），
+   *   浅堆盘面最低只能压到 ~4%，够不到 1% 的目标，
+   *   因此把"堆叠深度"这一维拉深，让 1% 落在 h<1 的内部而不是边界。
+   * jitter 0.24 → 0.08：卡片几乎正好占满格子，卡片的"看上去在谁上面"
+   *   与逻辑阻挡完全一致（jitter 大时视觉重叠但逻辑不阻挡的歧义对会变多）。
    */
   function levelConfig(level, h) {
     const y = Math.max(0, Math.min(1, h));
 
     return {
-      areaF: 21 + y * 27, // 21 → 48 格（第 1 关也不会小得可怜）
+      areaF: 18 + y * 12, // 18 → 30 格（网格上限 5×6）
       typesF: 3 + y * 6, // 3 → 9 种
-      depthF: 1.4 + y * 2.2, // 平均 1.4 → 3.6 层
-      jitter: 0.24,
+      depthF: 1.3 + y * 4.7, // 平均 1.3 → 6.0 层
+      jitter: 0.08,
       bias: 0
     };
   }
@@ -113,11 +121,18 @@
   /**
    * 在 cols×rows 的网格里，挑一个尽量贴合屏幕长宽比、面积接近 target 的矩形。
    * 返回 { cols, rows } —— 直接当成棋盘尺寸用。
+   *
+   * 网格上限固定为 5 列 × 6 行（30 格）：
+   *   卡片尺寸 ≈ 格子尺寸（K=0.98），格子又要塞进 6 列 / 8 行里，
+   *   390 宽的手机上格子只剩 ~58px、卡片只有 57px。
+   *   玩家明确要求"卡片要大、各关一样大"，唯一的办法是把网格压到 5×6，
+   *   这样格子能到 ~72px，卡片回到第 1 关原本的 73px 水平。
+   *   牌数没变，只是叠得更深（depthF 上限 3.6 → 6.0）。
    */
   function fitGrid(target, aspect) {
     let best = null;
-    for (let c = 3; c <= 8; c++) {
-      for (let r = 3; r <= 11; r++) {
+    for (let c = 3; c <= 5; c++) {
+      for (let r = 3; r <= 6; r++) {
         const area = c * r;
         if (area < target * 0.9 || area > target * 1.18) continue;
         // 形状贴合度（对数比，纵横都能兼顾）
@@ -129,8 +144,8 @@
       }
     }
     if (!best) {
-      const c = Math.max(3, Math.min(8, Math.round(Math.sqrt(target * aspect))));
-      const r = Math.max(3, Math.round(target / c));
+      const c = Math.max(3, Math.min(5, Math.round(Math.sqrt(target * aspect))));
+      const r = Math.max(3, Math.min(6, Math.round(target / c)));
       return { cols: c, rows: r };
     }
     return { cols: best.cols, rows: best.rows };
@@ -163,7 +178,7 @@
     let tiles = 3 * (q + (r() < frac ? 1 : 0));
 
     // 每格至少要有一张牌，且牌数必须是 3 的倍数
-    // 上限 180 与 depthF 上限 3.6 对应（48 格 × 3.75 层），保证极低目标不被截断
+    // 上限 180 与 depthF 上限 6.0 对应（30 格 × 6 层），保证极低目标不被截断
     const minTiles = occupied + ((3 - (occupied % 3)) % 3);
     if (tiles < minTiles) tiles = minTiles;
     tiles = Math.max(21, Math.min(180, tiles));
