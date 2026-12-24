@@ -293,8 +293,8 @@ class CDP {
   await shot('audit-terms-ai');
 
   console.log('\n========== 需求三：说明书 ==========');
-  const docx = path.join(ROOT, 'docs', '房间物品消消乐-软件说明书.docx');
-  const pdf = path.join(ROOT, 'docs', '房间物品消消乐-软件说明书.pdf');
+  const docx = path.join(ROOT, 'docs', '房间物品碰碰碰游戏软件-软件说明书.docx');
+  const pdf = path.join(ROOT, 'docs', '房间物品碰碰碰游戏软件-软件说明书.pdf');
   const hasDocx = fs.existsSync(docx);
   const hasPdf = fs.existsSync(pdf);
   log(hasDocx, '软件说明书 DOCX 已生成',

@@ -73,7 +73,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log('房间物品消消乐 · 本地服务器已启动');
+  console.log('房间物品碰碰碰 · 本地服务器已启动');
   console.log('  本机:   http://localhost:' + PORT);
   const nets = os.networkInterfaces();
   for (const name of Object.keys(nets)) {

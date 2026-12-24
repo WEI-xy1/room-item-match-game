@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-生成《房间物品消消乐》软件说明书（软著申请材料）
+生成《房间物品碰碰碰游戏软件》软件说明书（软著申请材料）
 用法：
     python tools/build-manual.py
 输出：
-    docs/房间物品消消乐-软件说明书.docx
+    docs/房间物品碰碰碰游戏软件-软件说明书.docx
 
 注意：中文引号一律使用「」，避免与 Python 字符串定界符冲突。
 """
@@ -26,7 +26,7 @@ OUT_DIR = os.path.join(ROOT, "docs")
 # 软件名称：必须与软著登记名称、抖音小游戏名称保持一致。
 # 优先级：--name 参数 > 环境变量 GAME_NAME > 默认占位名。
 # 改名后重新生成：python tools/build-manual.py --name "收拾我的小房间"
-GAME_NAME = os.environ.get("GAME_NAME", "房间物品消消乐")
+GAME_NAME = os.environ.get("GAME_NAME", "房间物品碰碰碰游戏软件")
 OUT = os.path.join(OUT_DIR, GAME_NAME + "-软件说明书.docx")
 
 CN_FONT = "宋体"

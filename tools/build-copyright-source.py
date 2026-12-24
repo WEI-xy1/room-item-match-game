@@ -377,7 +377,7 @@ def main():
         print("=" * 62)
         name = input("\n请输入软件全称（直接回车用占位名）: ").strip()
         if not name:
-            name = "房间物品消消乐游戏软件"
+            name = "房间物品碰碰碰游戏软件"
             print("→ 使用占位名「{}」，出证前请务必改成正式名称重新生成。".format(name))
 
     print("\n软件名称：{}".format(name))
