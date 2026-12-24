@@ -134,6 +134,20 @@ class CDP {
   const hasTimeBtn = await c.ev("!!document.querySelector('[data-action=time-add]')");
   log(hasTimeBtn, '时间耗尽弹窗有「加时间」按钮');
 
+  /* ---------- 5. 真机视口（浏览器地址栏占位 → innerHeight 只有 675） ---------- */
+  // 玩家截图：4 列 x 5 行只有 53px。根因是 estimateBoardAspect 把棋盘高度当成
+  // innerHeight-270；带地址栏时实际只剩 innerHeight-345，棋盘是“横宽竖矮”，
+  // 却按 5列×6行 去选格子。现在应自动切到 6列×5行，卡片 ≥60px。
+  await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 675, deviceScaleFactor: 2, mobile: true });
+  await c.ev(`Store.reset(); Store.state.tutorialDone = true; Store.state.unlocked = 30; Store.save(); window.__RIMG.startLevel(1);`, true);
+  await sleep(1300);
+  const mob1 = await c.ev(`(() => { const t = document.querySelector('#board .tile'); return t ? Math.round(t.getBoundingClientRect().width * 10) / 10 : null; })()`);
+  await c.ev(`window.__RIMG.startLevel(13);`, true);
+  await sleep(1100);
+  const mob13 = await c.ev(`(() => { const t = document.querySelector('#board .tile'); return t ? Math.round(t.getBoundingClientRect().width * 10) / 10 : null; })()`);
+  log(mob1 !== null && mob1 >= 60, '真机视口 390×675 卡片够大（>=60px，之前 53px）', 'L1=' + mob1 + 'px');
+  log(mob1 === mob13, '真机视口 390×675 各关卡片仍然一致', 'L1=' + mob1 + 'px, L13=' + mob13 + 'px');
+
   c.ws.close(); proc.kill(); await sleep(400);
   try { fs.rmSync(dd, { recursive: true, force: true }); } catch (e) {}
 

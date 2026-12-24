@@ -94,9 +94,9 @@
    * 同目标下高关会天然更难，反解出的 h 反而要后退；
    * 去掉偏置后「同一 h = 同一难度」，标定可复现、可验证。
    *
-   * 网格上限压到 5 列 × 6 行（30 格）：卡片要放在格子里，
+   * 网格容量上限压到 30 格（窄屏 5×6，宽屏 6×5，见 fitGrid）：
    *   6 列 / 8 行时格子只有 ~58px、卡片只有 57px；
-   *   压到 5×6 后格子能到 ~72px，卡片回到第 1 关原本的 73px 水平。
+   *   压到 30 格后，390×844 能到 ~72px、390×675（带浏览器栏）到 ~62px。
    *   （玩家反馈"第 1 关的物品没有很小，第 2 关直接变小"——
    *     之前各关用各自实际跨度算格子，导致卡片大小逐关变化。）
    * 牌数不再靠"摊开更多格子"变难（网格封顶了），改由 depthF 拉开：
@@ -122,17 +122,25 @@
    * 在 cols×rows 的网格里，挑一个尽量贴合屏幕长宽比、面积接近 target 的矩形。
    * 返回 { cols, rows } —— 直接当成棋盘尺寸用。
    *
-   * 网格上限固定为 5 列 × 6 行（30 格）：
-   *   卡片尺寸 ≈ 格子尺寸（K=0.98），格子又要塞进 6 列 / 8 行里，
-   *   390 宽的手机上格子只剩 ~58px、卡片只有 57px。
-   *   玩家明确要求"卡片要大、各关一样大"，唯一的办法是把网格压到 5×6，
-   *   这样格子能到 ~72px，卡片回到第 1 关原本的 73px 水平。
-   *   牌数没变，只是叠得更深（depthF 上限 3.6 → 6.0）。
+   * 网格容量上限固定为 30 格，但方向跟着棋盘区域的真实长宽比走：
+   *   竖长区域（aspect < 1）→ 最多 5 列 × 6 行；
+   *   横宽区域（aspect >= 1，例如手机浏览器带地址栏时 innerHeight 只有 675）
+   *   → 最多 6 列 × 5 行。
+   * 两种上限都能恰好放下 30 格；方向选对了卡片才能把区域填满，
+   * 方向选错会被窄的那一边压小（390×675 的实机：5×6 只能到 53px，6×5 能到 62px）。
+   *
+   * 之前在 390×844（不带浏览器栏）时把网格从 6×8 压到 5×6，
+   * 卡片回到 ~73px；但真机上还有地址栏，innerHeight 只有 650~700，
+   * 于是必须按“宽屏分支”取 6×5，否则卡片还是小。
+   * 牌数没变，只是叠得更深（depthF 上限 3.6 → 6.0）。
    */
   function fitGrid(target, aspect) {
+    const wide = aspect >= 1;
+    const maxC = wide ? 6 : 5;
+    const maxR = wide ? 5 : 6;
     let best = null;
-    for (let c = 3; c <= 5; c++) {
-      for (let r = 3; r <= 6; r++) {
+    for (let c = 3; c <= maxC; c++) {
+      for (let r = 3; r <= maxR; r++) {
         const area = c * r;
         if (area < target * 0.9 || area > target * 1.18) continue;
         // 形状贴合度（对数比，纵横都能兼顾）
@@ -144,8 +152,8 @@
       }
     }
     if (!best) {
-      const c = Math.max(3, Math.min(5, Math.round(Math.sqrt(target * aspect))));
-      const r = Math.max(3, Math.min(6, Math.round(target / c)));
+      const c = Math.max(3, Math.min(maxC, Math.round(Math.sqrt(target * aspect))));
+      const r = Math.max(3, Math.min(maxR, Math.round(target / c)));
       return { cols: c, rows: r };
     }
     return { cols: best.cols, rows: best.rows };

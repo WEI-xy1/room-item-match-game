@@ -104,8 +104,18 @@
    * 棋盘的格子形状直接按这个比例来选，卡片才能把区域填满，
    * 不会出现“上下大片留白 + 卡片偏小”的观感问题。
    *
+   * ★ 2026-12-24 修正：手机上 Chrome 的地址栏/底部工具栏会占掉 ~170px，
+   *   innerHeight 往往只有 650~700（测试用的 390×844 是不带浏览器栏的尺寸）。
+   *   实测：390×675 时 #board 实际为 384×328，而旧公式
+   *   (844→ 384×497) 估的是 378×405 —— 明明棋盘“横宽竖矮”，却按竖长来选
+   *   5 列 × 6 行，于是卡片被高度压到 53px（实机截图同款）。
+   *   这里改用实测常量：棋盘上下真正被占掉的是 345px（头52+HUD52+底部237+间距），
+   *   左右各只留 3px margin。
+   *   （390×844 → 0.769 ≈ 实测 0.773；390×675 → 1.164 ≈ 实测 1.171）
+   *
    * 这个值必须和 tools/calibrate.js 里的 ASPECT 保持一致，
    * 否则地图上显示的件数会跟实际开局对不上。
+   * 0.6635 与 0.77 选出的网格完全一样（窄屏分支），标定数据不受影响。
    */
   function estimateBoardAspect() {
     const appW = Math.min(460, window.innerWidth || 430);
@@ -113,8 +123,8 @@
       940,
       (window.visualViewport && window.visualViewport.height) || window.innerHeight || 900
     );
-    const boardW = appW - 12; // .board 左右各 6px
-    const boardH = Math.max(260, appH - 270); // 顶部约 120px + 底部约 150px
+    const boardW = appW - 6; // .board 左右 margin 各 3px
+    const boardH = Math.max(260, appH - 345); // 实测：头52 + HUD52 + 底部237 + 间距 ≈ 345
     return boardW / boardH;
   }
 
