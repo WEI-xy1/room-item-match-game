@@ -9,7 +9,7 @@ H5 版仍在仓库根目录的 `index.html` + `js/` + `css/`，两边并存，�
 minigame/                     ← 上传给抖音开发者工具的就是这个目录
 ├── game.js                   入口（官方三个必要文件之一）
 ├── game.json                 小游戏配置：竖屏
-├── project.config.json       工程配置；appid 默认 testAppId（本地模拟器可跑），提审换真实 AppID
+├── project.config.json       工程配置；appid 已填真实 AppID tt42f7344adcbc70b002（用户提供）
 └── src/
     ├── platform.js           tt 平台适配层（canvas / 触摸 / 存储 / 图片 / 音频 / 生命周期）
     ├── ui.js                 Canvas UI 工具层（圆角/文字/热区/按钮/补间）
@@ -57,8 +57,9 @@ node tools/audit-minigame.js
 ## 抖音开发者工具里跑
 
 1. 打开「抖音小游戏开发者工具」→ 导入项目 → 选 **`minigame/`** 目录（不是仓库根目录）
-2. `project.config.json` 里的 `appid` 换成你自己的小游戏 AppID（正式提审前）
-3. 预览 / 真机调试；上传时也只传这个目录
+2. `project.config.json` 里的 `appid` 已填真实 AppID `tt42f7344adcbc70b002`（换账号/换小游戏时改这里）
+3. 预览：`douyinide create-preview-qrcode -c Codex --path <minigame> --output preview/minigame-preview-qr.png`
+   或 IDE 右上「预览」→ 用抖音 App 扫码；上传时也只传 `minigame/` 目录
 
 ## 进度（按计划分 6 阶段）
 
@@ -81,11 +82,11 @@ node tools/audit-minigame.js
         （截图 preview/minigame-phase6-sim-*.png，脚本 tools/simulator-audit.ps1）
       · 右上角「胶囊」避让：env.menuRect = tt.getMenuButtonBoundingClientRect()（启动初期值未就绪，
         loop 每 300ms 复核到 top>=safeTop）；首页齿轮下移、地图金币左移、游戏页「重开」左移到胶囊左侧
-      待做：真实手机扫码预览自测（需要手动扫码）· 换真实 appid / 广告位
+      待做：真实手机扫码预览自测（二维码已生成：preview/minigame-preview-qr.png）· 流量主广告位
 
 ## 上线前必改（占位符）
 
-- `project.config.json` 的 `appid`: 现在默认 `testAppId`（只有本地模拟器能用，**不能提审**）→ 真实小游戏 AppID
+- `project.config.json` 的 `appid`: 已填 `tt42f7344adcbc70b002`（用户提供，账号：房间物品碰碰碰）
 - `src/ads.js` 的 `AD_UNIT_ID`: `adunit-PLACEHOLDER000001` → 流量主后台「激励视频」广告位
 - 真机跑一遍：音效是否出声、激励视频 onClose(res.isEnded) 是否正常、全面屏安全区
 
