@@ -1,0 +1,61 @@
+# 房间物品碰碰碰 · 抖音小游戏版（minigame/）
+
+这是《房间物品碰碰碰》的**抖音小游戏**版本，用 Canvas 2D 自绘界面（抖音小游戏没有 DOM/CSS）。
+H5 版仍在仓库根目录的 `index.html` + `js/` + `css/`，两边并存，互不影响。
+
+## 目录结构
+
+```
+minigame/                     ← 上传给抖音开发者工具的就是这个目录
+├── game.js                   入口（官方三个必要文件之一）
+├── game.json                 小游戏配置：竖屏
+├── project.config.json       工程配置，appid 是占位符，拿到真实 AppID 后替换
+└── src/
+    ├── platform.js           tt 平台适配层（canvas / 触摸 / 存储 / 图片 / 音频 / 生命周期）
+    └── core/                 ← 从 js/ 原样同步的纯逻辑（勿手改，跑同步脚本）
+        ├── engine.js
+        ├── levels.js
+        └── levels.data.js
+```
+
+开发用的浏览器预览壳（**不在**上传目录里）：
+
+```
+tools/minigame-dev/dev.html    Chrome 预览页（tt-shim 假装有 tt）
+tools/minigame-dev/tt-shim.js  浏览器用的 tt shim
+tools/sync-minigame-core.js    把 js/engine.js 等同步到 minigame/src/core/
+tools/audit-minigame.js        第 1 阶段自动验收（无头 Chrome 跑 dev.html）
+```
+
+## 怎么看效果 / 怎么验证
+
+```bash
+# 1) 起本地服务器
+node tools/serve.js 8000
+# 2) 浏览器打开：http://127.0.0.1:8000/tools/minigame-dev/dev.html
+# 3) 自动验收（会截图到 preview/minigame-phase1.png）
+node tools/audit-minigame.js
+```
+
+## 抖音开发者工具里跑
+
+1. 打开「抖音小游戏开发者工具」→ 导入项目 → 选 **`minigame/`** 目录（不是仓库根目录）
+2. `project.config.json` 里的 `appid` 换成你自己的小游戏 AppID（正式提审前）
+3. 预览 / 真机调试；上传时也只传这个目录
+
+## 进度（按计划分 6 阶段）
+
+- [x] **第 1 阶段**：`minigame/` 骨架（game.json / game.js / project.config.json）+ 平台适配层
+      `platform.js` + 核心三件套原样接入 + 浏览器 tt-shim 预览壳 + 自动验收
+- [ ] 第 2 阶段：Canvas UI 工具（圆角矩形 / 文字 / 热区 / tween / Canvas 按钮系统）
+- [ ] 第 3 阶段：首页 / 地图 / 游戏 三个主界面（卡片、卡槽、HUD、计时）
+- [ ] 第 4 阶段：弹窗、道具、飞入/消除动画、结算、3D 房间拖拽
+- [ ] 第 5 阶段：音效 mp3、场景 PNG、emoji 图标替换、安全区适配
+- [ ] 第 6 阶段：抖音开发者工具 + 真机自测、删调试入口
+
+## 约定
+
+- 纯逻辑（`js/engine.js` / `js/levels.js` / `js/levels.data.js`）只改 H5 版那份，然后
+  `node tools/sync-minigame-core.js` 原样同步到 `minigame/src/core/`，保证两边一致。
+- 所有平台相关调用都走 `src/platform.js`（不直接写 `tt.`）；这样浏览器 dev 壳也能跑。
+- 正式提审前必须删掉：`window.__RIMG` 等调试句柄、`?dev=1`/`?level=` 调试参数、开发面板。

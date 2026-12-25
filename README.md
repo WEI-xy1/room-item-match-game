@@ -125,6 +125,8 @@ Windows 查 IP：`ipconfig` 里的 IPv4 地址。首次启动若弹防火墙提�
 | `js/sound.js` | WebAudio 实时合成音效（无素材文件） |
 | `js/store.js` | 本地存档（进度、星星、金币、设置） |
 | `js/app.js` | 交互层：布局、渲染、卡槽、道具、广告、结算 |
+| `minigame/` | **抖音小游戏版**（Canvas 2D 自绘，上传给抖音开发工具的目录）见 `minigame/README.md` |
+| `tools/minigame-dev/` | 抖音版的浏览器预览壳（tt-shim + dev.html），不随包上传 |
 | `tools/calibrate.js` | 难度标定工具 |
 | `tools/test-engine.js` | 引擎单元测试 |
 | `tools/e2e.js` | 端到端浏览器测试（CDP，零依赖） |
@@ -144,6 +146,12 @@ node tools/test-engine.js
 
 # 端到端测试：真实 Chrome 跑完整流程，含截图
 node tools/e2e.js
+
+# 抖音小游戏版验收（Chrome + tt-shim 跑 minigame/game.js；需先启动 serve.js）
+node tools/audit-minigame.js
+
+# 把 H5 的共享核心同步到抖音版（改了 engine/levels 之后跑）
+node tools/sync-minigame-core.js
 
 # 重新标定难度（全量约 10 分钟；按目标分组，低目标关样本更大）
 GAMES=480 node tools/calibrate.js
