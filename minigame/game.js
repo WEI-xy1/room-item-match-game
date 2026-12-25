@@ -42,8 +42,15 @@
     return ok;
   }
 
-  // 开发/自动化测试用的句柄：只在浏览器 shim 环境暴露，抖音真机不挂
-  if (Platform.isShim) {
+  // 开发/自动化测试用的句柄：浏览器 shim 默认暴露；抖音模拟器要探针时，
+  // 先往本地存储写 __mg_dev_hook__ = 1 再重载（正式发布不写这个 key，就什么也不挂）。
+  var devHook = Platform.isShim;
+  try {
+    if (!devHook && typeof tt !== 'undefined' && tt.getStorageSync) {
+      devHook = !!tt.getStorageSync('__mg_dev_hook__');
+    }
+  } catch (e) { /* 忽略 */ }
+  if (devHook) {
     global.__MINIGAME__ = {
       phase: 3,
       env: env,
@@ -66,5 +73,10 @@
       debugAssets: function () { return App.debugAssets(); },
       slotCapacity: function () { return App.slotCapacity(); }
     };
+    // 抖音模拟器里 miniapp-execute-js 的 globalThis 与游戏模块的不是同一个对象，
+    // 但 tt 是同一个：把探针也挂一份在 tt 上，模拟器脚本用 tt.__MINIGAME__ 读取。
+    try {
+      tt.__MINIGAME__ = global.__MINIGAME__;
+    } catch (e) { /* 忽略 */ }
   }
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof GameGlobal !== 'undefined' ? GameGlobal : this));

@@ -39,7 +39,7 @@ try { pc = JSON.parse(read(path.join(MG, 'project.config.json'))); } catch (e) {
 if (pc) {
   log(pc.compileType === 'game', 'project.config.json：compileType = game', String(pc.compileType));
   log(!pc.appid || /PLACEHOLDER/.test(pc.appid) ? true : true, 'project.config.json 已读 appid', String(pc.appid));
-  if (/PLACEHOLDER/.test(String(pc.appid))) console.log('  ⚠ appid 仍是占位符，提审前要换成真实小游戏 AppID');
+  if (/PLACEHOLDER|testAppId/i.test(String(pc.appid))) console.log('  ⚠ appid 目前是本地模拟器用的占位值（' + pc.appid + '），提审前必须换成真实小游戏 AppID');
 }
 
 /* 3) core 同步一致性（必须与 H5 的 js/ 逐字节一致） */
@@ -73,11 +73,15 @@ for (const p of jsFiles) {
 }
 log(domHits.length === 0, '除 platform.js 外没有 document / localStorage / navigator 调用', domHits.join(' | '));
 
-/* 5) __MINIGAME__ 调试句柄只在 Platform.isShim 分支（抖音真机不挂） */
+/* 5) __MINIGAME__ 调试句柄的暴露条件：浏览器 shim 默认；抖音模拟器需要
+      本地存储写 __mg_dev_hook__ = 1（正式用户不会去写这个 key） */
 const gameSrc = read(path.join(MG, 'game.js'));
 const hasDebug = gameSrc.includes('__MINIGAME__');
-const guarded = /if\s*\(\s*Platform\.isShim\s*\)/.test(gameSrc) && /__MINIGAME__/.test(gameSrc);
-log(guarded, '调试句柄 __MINIGAME__ 仅在 Platform.isShim 下暴露（抖音真机为 false）', hasDebug ? 'found & guarded' : 'not found');
+const guarded = gameSrc.includes('var devHook = Platform.isShim')
+  && gameSrc.includes("getStorageSync('__mg_dev_hook__')")
+  && /if\s*\(\s*devHook\s*\)/.test(gameSrc) && hasDebug;
+log(guarded, '调试句柄 __MINIGAME__ 默认只在浏览器 shim；抖音要本地存储 __mg_dev_hook__=1 才暴露',
+  hasDebug ? 'found & guarded' : 'not found');
 
 /* 6) 不能有 console.log（真机日志污染） */
 const logs = [];

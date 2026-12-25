@@ -30,6 +30,23 @@
     env: null
   };
 
+  /**
+   * 抖音右上角「胶囊」菜单按钮的矩形（… ◎）。
+   * ⚠ 刚启动时这个 API 可能还返回未就绪的旧值（top=10）；
+   *   界面层会定期调它，直到 top >= safeTop 为止（见 app.js loop）。
+   */
+  function getMenuRect() {
+    try {
+      if (_tt && typeof _tt.getMenuButtonBoundingClientRect === 'function') {
+        var mr = _tt.getMenuButtonBoundingClientRect();
+        if (mr && typeof mr.left === 'number' && mr.width > 0) {
+          return { left: mr.left, top: mr.top, right: mr.right, bottom: mr.bottom, width: mr.width, height: mr.height };
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
   function init() {
     if (state.inited) return state.env;
     if (!_tt) throw new Error('tt 环境不存在：请在抖音小游戏或 dev.html (tt-shim) 中运行');
@@ -71,6 +88,8 @@
       platform: info.platform || '',
       model: info.model || ''
     };
+    // 右上角「胶囊」菜单的矩形：界面据此避让（浏览器 shim 没有这个 API → menuRect = null）
+    state.env.menuRect = getMenuRect();
     return state.env;
   }
 
@@ -213,6 +232,7 @@
     loadImage: loadImage,
     createAudio: createAudio,
     createRewardedVideoAd: createRewardedVideoAd,
+    getMenuRect: getMenuRect,
     onShow: onShow,
     onHide: onHide,
     frame: frame,

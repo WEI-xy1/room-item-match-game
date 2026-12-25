@@ -111,6 +111,7 @@
   var fx = [];             // 飞入卡槽 / 消除火花 等动画
   var hintUntil = 0;       // 提示高亮到期时间
   var pendingTutorial = 0; // 开局后延迟弹教程的时间戳
+  var menuRectChecked = 0; // 上次查询「胶囊」按钮矩形的时间
 
   var state = {
     level: 1, h: 0.4, board: null, cfg: null,
@@ -608,9 +609,11 @@
       W / 2, 410 + env.safeTop, { size: 12, align: 'center', color: '#8b7159' });
     UI.text('进度保存在本机', W / 2, 430 + env.safeTop, { size: 11, align: 'center', color: '#b0a090' });
 
-    // 设置按钮（占位）
-    UI.text('⚙️', W - 32, 32 + env.safeTop, { size: 22, align: 'center' });
-    UI.hit('home-settings', W - 56, 8 + env.safeTop, 44, 44, function () { openSettings(); });
+    // 设置按钮：抖音右上角有胶囊菜单，避让（没有胶囊时保持原位）
+    var gearCx = W - 32, gearCy = 32 + env.safeTop;
+    if (env.menuRect) gearCy = env.menuRect.bottom + 24;
+    UI.text('⚙️', gearCx, gearCy, { size: 22, align: 'center' });
+    UI.hit('home-settings', gearCx - 22, gearCy - 22, 44, 44, function () { openSettings(); });
 
     // ---- 适龄提示 + 健康游戏忠告（合规项，首页显著位置） ----
     var base = H - 158 * U - (env.safeBottom || 0);
@@ -637,7 +640,8 @@
     UI.hit('map-back', 4, 8 + st, 48, 48, function () { go('home'); });
     UI.text('选择房间', W / 2, 26 + st, { size: 17, weight: 900, align: 'center', color: '#47311f' });
     UI.text('已收拾 ' + Store.clearedCount + ' / 30', W / 2, 44 + st, { size: 11, align: 'center', color: '#8b7159' });
-    UI.text('🪙 ' + Store.state.coins, W - 18, 28 + st, { size: 12, weight: 700, align: 'right', color: '#8b7159' });
+    var coinX = env.menuRect ? env.menuRect.left - 12 : W - 18;
+    UI.text('🪙 ' + Store.state.coins, coinX, 28 + st, { size: 12, weight: 700, align: 'right', color: '#8b7159' });
 
     // 30 个关卡：5 列 × 6 行
     var cols = 5, rows = 6;
@@ -837,8 +841,9 @@
     UI.text('第 ' + state.level + ' 关', W / 2, 20 + st, { size: 17, weight: 900, align: 'center', color: '#47311f' });
     UI.text(room.icon + ' ' + room.name, W / 2, 38 + st, { size: 11, align: 'center', color: '#8b7159' });
 
-    UI.text('↻', W - 26, 26 + st, { size: 22, weight: 800, color: '#47311f', align: 'center' });
-    if (active) UI.hit('g-restart', W - 50, 4 + st, 46, 44, function () { startLevel(state.level); });
+    var rightEdge = env.menuRect ? env.menuRect.left : W;
+    UI.text('↻', rightEdge - 26, 26 + st, { size: 22, weight: 800, color: '#47311f', align: 'center' });
+    if (active) UI.hit('g-restart', rightEdge - 50, 4 + st, 46, 44, function () { startLevel(state.level); });
 
     // ----- HUD -----
     var remain = 0;
@@ -1550,6 +1555,15 @@
 
   function loop() {
     UI.updateTweens(Date.now());
+    // 抖音启动初期 getMenuButtonBoundingClientRect 可能还没就绪（top=0/10）；
+    // 每隔 300ms 复核一次，直到拿到落在安全区内的真实位置为止。
+    if (!env.menuRect || env.menuRect.top < (env.safeTop || 0)) {
+      if (Date.now() - menuRectChecked > 300) {
+        menuRectChecked = Date.now();
+        var mrNow = Platform.getMenuRect();
+        if (mrNow) env.menuRect = mrNow;
+      }
+    }
     if (state.hintId >= 0 && Date.now() > hintUntil) state.hintId = -1;
     if (pendingTutorial && Date.now() >= pendingTutorial && !overlay && screen === 'game' && !state.over) {
       pendingTutorial = 0;

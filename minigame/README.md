@@ -9,7 +9,7 @@ H5 版仍在仓库根目录的 `index.html` + `js/` + `css/`，两边并存，�
 minigame/                     ← 上传给抖音开发者工具的就是这个目录
 ├── game.js                   入口（官方三个必要文件之一）
 ├── game.json                 小游戏配置：竖屏
-├── project.config.json       工程配置，appid 是占位符，拿到真实 AppID 后替换
+├── project.config.json       工程配置；appid 默认 testAppId（本地模拟器可跑），提审换真实 AppID
 └── src/
     ├── platform.js           tt 平台适配层（canvas / 触摸 / 存储 / 图片 / 音频 / 生命周期）
     ├── ui.js                 Canvas UI 工具层（圆角/文字/热区/按钮/补间）
@@ -41,6 +41,7 @@ tools/export-minigame-items.js      重新导出透明物品图标 PNG（90 张�
 tools/gen-minigame-audio.py         生成 11 个合成 WAV 音效
 tools/audit-minigame.js        自动验收（无头 Chrome 跑 dev.html，覆盖 首页→地图→3D房间→游戏→通关）
 tools/audit-minigame-prod.js   上线前静态检查（必备文件/JSON/DOM 残留/require/包体）
+tools/simulator-audit.ps1      官方抖音开发者工具模拟器端到端验收（需 douyinide CLI + windowId）
 ```
 
 ## 怎么看效果 / 怎么验证
@@ -72,16 +73,29 @@ node tools/audit-minigame.js
 - [x] 第 5 阶段：音效（11 个合成 WAV，Platform.createAudio 实例池；接上点击/入槽/三消/胜负等）
       · 场景背景 JPG（10 房间，540×1125，共 310KB）· 棋盘/卡槽的物品图标改为 PNG
       （房间图标等小 emoji 仍保留）· 安全区：safeTop/safeBottom 顶栏下移、卡槽上移、协议弹窗避让
-- [ ] 第 6 阶段（进行中）：✅ 激励视频广告接入（tt.createRewardedVideoAd 包装 + 道具补次/加时 +30s/
-      卡槽 +1 格/失败扩容复活 + dev 模拟广告）· 静态上线检查脚本 · 震动反馈 tt.vibrateShort
-      · 房间弹窗「开始第 N 关」· 结算「查看房间 · 归位 n/3」；
-      待做：抖音开发者工具 + 真机自测（本机未安装开发者工具）· 换真实 appid / 广告位
+- [x] 第 6 阶段（官方模拟器已过，真机待扫码）：激励视频广告（tt.createRewardedVideoAd + 道具补次/
+      加时 +30s/卡槽 +1 格/失败扩容复活 + dev 模拟广告）· 静态上线检查 · 震动反馈 · 房间弹窗「开始第 N 关」
+      · 结算「查看房间 · 归位 n/3」
+      · 官方抖音开发者工具 4.5.7 模拟器 iPhone 15 Pro(393×852, safeTop 59/safeBottom 34) 18/18：
+        首页→地图→房间3D拖动→第1关→教程→安全区→资源→音效无报错→倒计时→真实触摸点牌→通关
+        （截图 preview/minigame-phase6-sim-*.png，脚本 tools/simulator-audit.ps1）
+      · 右上角「胶囊」避让：env.menuRect = tt.getMenuButtonBoundingClientRect()（启动初期值未就绪，
+        loop 每 300ms 复核到 top>=safeTop）；首页齿轮下移、地图金币左移、游戏页「重开」左移到胶囊左侧
+      待做：真实手机扫码预览自测（需要手动扫码）· 换真实 appid / 广告位
 
 ## 上线前必改（占位符）
 
-- `project.config.json` 的 `appid`: `ttPLACEHOLDER000001` → 真实小游戏 AppID
+- `project.config.json` 的 `appid`: 现在默认 `testAppId`（只有本地模拟器能用，**不能提审**）→ 真实小游戏 AppID
 - `src/ads.js` 的 `AD_UNIT_ID`: `adunit-PLACEHOLDER000001` → 流量主后台「激励视频」广告位
 - 真机跑一遍：音效是否出声、激励视频 onClose(res.isEnded) 是否正常、全面屏安全区
+
+## 模拟器里怎么验
+
+1. 打开抖音开发者工具 → 导入 `minigame/` → 或 `douyinide open-project-window -c Codex --path <minigame绝对路径> --type microgame`
+2. 想用探针（`tt.__MINIGAME__`）时，先在模拟器里
+   `tt.setStorageSync('__mg_dev_hook__', 1)` 再重新打开项目窗口（不加这个 key 时抖音端不会挂任何调试句柄）
+3. 清存档：`tt.removeStorageSync('room_item_match_save_v1')` 再重载
+4. `powershell -ExecutionPolicy Bypass -File tools/simulator-audit.ps1 -WindowId <窗口ID>`
 
 ## 约定
 

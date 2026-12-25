@@ -19,6 +19,7 @@
   var ad = null;
   var pending = null;
   var showing = false;
+  var watchdog = null;
 
   var debug = { calls: 0, rewards: 0, cancels: 0, errors: 0, unavailable: 0, busy: 0, last: '' };
 
@@ -26,6 +27,7 @@
 
   function finish(ok, why) {
     if (!showing && !pending) return;
+    if (watchdog) { clearTimeout(watchdog); watchdog = null; }
     showing = false;
     debug.last = why || (ok ? 'reward' : 'cancel');
     if (ok) debug.rewards++; else debug.cancels++;
@@ -47,7 +49,10 @@
       });
     } catch (e) {}
     try {
-      ad.onError(function () { debug.errors++; finish(false, 'error'); });
+      // 注意：onError 只记日志，不要在这里 finish(false)。
+      // show() 失败后的 catch 会尝试 load()+show()，若 onError 已经把 pending 清掉，
+      // 重试成功后的 onClose 奖励就发不出去了。
+      ad.onError(function () { debug.errors++; debug.last = 'error'; });
     } catch (e) {}
     return ad;
   }
@@ -68,6 +73,10 @@
     if (!a) { if (cb) cb(false); return; }
     showing = true;
     pending = cb || null;
+    if (watchdog) clearTimeout(watchdog);
+    watchdog = setTimeout(function () {
+      if (showing) { debug.errors++; finish(false, 'timeout'); }
+    }, 15000);
     try {
       var p = a.show();
       if (p && typeof p.catch === 'function') {

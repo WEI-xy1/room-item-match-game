@@ -1,0 +1,32 @@
+抖音开发者工具 4.5.7 · 官方模拟器验收记录（真机模拟器 iPhone 15 Pro，393×852，safeTop 59 / safeBottom 34，菜单胶囊 305..385 × 69..101）
+命令：powershell -ExecutionPolicy Bypass -File tools/simulator-audit.ps1 -WindowId 9
+（windowId 是 IDE 的项目窗口 ID，会变；通过 douyinide get-project-windows-info 获取）
+
+env: {"w":393,"h":852,"dpr":2,"safeTop":59,"safeBottom":34,"statusBarHeight":54,"platform":"devtools","model":"iPhone 15 Pro","menuRect":{"left":305,"top":69,"right":385,"bottom":101,"width":80,"height":32}}
+[PASS] 真实模拟器环境 (iPhone 15 Pro)  - W=393 H=852 safeTop=59 safeBottom=34 dpr=2
+[PASS] 启动停在首页
+[PASS] 点首页「开始收拾」→ 地图
+[PASS] 地图房间入口 → 3D 房间弹窗
+[PASS] 3D 房间拖动旋转  - yaw -24 -> 31
+[PASS] 关闭 3D 房间 → 回地图
+[PASS] 第 1 关开局自动弹「怎么玩」教程
+[PASS] 点「开始吧」→ 教程关闭、进入第 1 关
+[PASS] 棋盘已生成  - 33 张
+[PASS] 安全区生效：棋盘顶部让出 safeTop  - boardY=167 (期望 167)
+[PASS] 安全区生效：棋盘底部让出 safeBottom  - boardH=414
+[PASS] 场景背景 + 物品图标 PNG 在真机模拟器加载  - scenes=1 items=9
+[PASS] 音效层已触发、无报错  - plays=5 errors=0
+[PASS] 倒计时在走  - 51 -> 48
+[PASS] 找到一张可点的牌  - id=21 at (167, 309)
+[PASS] 真实触摸点牌 → 进卡槽、棋盘移除  - slot=1 alive=False
+[PASS] 按解法点完 → 通关弹窗  - stars=2 reward=24 roomDone=1
+[PASS] 模拟器 console 无 error  - errors=0
+
+通过 18 / 18
+截图：preview/minigame-phase6-sim-{home,map,room3d,tutorial,game,game-click,win}.png
+
+说明：
+- 模拟器里 appid 用 testAppId（占位 ttPLACEHOLDER000001 会报「appid 不存在」）；提审前必须换真实 AppID。
+- 探针 tt.__MINIGAME__ 需要先在模拟器里 tt.setStorageSync('__mg_dev_hook__', 1) 再重开项目窗口；
+  普通用户环境（没写这个 key）不会暴露。
+- 本次验证覆盖模拟器（不是物理手机）。真实手机扫码、真实激励视频回调、声音是否真的出声仍需人工确认。
