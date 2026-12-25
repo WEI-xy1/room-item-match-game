@@ -63,7 +63,8 @@
       getLayout: function () { return App.state.layout; },
       getTermsScroll: function () { return App.getTermsScroll(); },
       reapplyEnv: function () { App.reapplyEnv(); },
-      debugAssets: function () { return App.debugAssets(); }
+      debugAssets: function () { return App.debugAssets(); },
+      slotCapacity: function () { return App.slotCapacity(); }
     };
   }
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof GameGlobal !== 'undefined' ? GameGlobal : this));

@@ -266,6 +266,39 @@ async function shot(c, name) {
   const sndDbg = await c.ev('window.MiniGameSound._debug');
   log(sndDbg.plays > 0, '音效层被触发（点击/道具）', JSON.stringify(sndDbg));
 
+  /* ---------- 第 6 阶段：激励视频广告（dev shim 用模拟广告） ---------- */
+
+  // 1) 道具用完 → 看广告 +1 次
+  await tap(c, 332, 808);      // 提示按钮（次数已 0）
+  let ovA = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ovA && ovA.kind === 'propAdOffer', '道具用完 → 「看广告 +1 次」弹窗', ovA && ovA.kind);
+  await tap(c, 195, 430);      // 看广告 +1 次
+  ovA = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ovA && ovA.kind === 'mockAd', '点看广告 → 模拟激励视频', ovA && ovA.kind);
+  await shot(c, 'minigame-phase6-mockad.png');
+  await sleep(1500);
+  const afterPropAd = await c.ev('(() => { const s = window.__MINIGAME__.getState(); return { hint: s.props.hint, ov: window.__MINIGAME__.getOverlay() }; })()');
+  log(afterPropAd.hint === 1 && !afterPropAd.ov, '看完广告 → 道具 +1、回到游戏', JSON.stringify(afterPropAd));
+
+  // 2) 加时：看广告 +30 秒
+  const tBeforeAd = await c.ev('window.__MINIGAME__.getState().timeLeft');
+  await tap(c, 270, 81);
+  await tap(c, 195, 392);      // 「看广告 +30 秒」卡
+  ovA = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ovA && ovA.kind === 'mockAd', '加时弹窗「看广告 +30 秒」→ 模拟广告', ovA && ovA.kind);
+  await sleep(1500);
+  const afterTimeAd = await c.ev('window.__MINIGAME__.getState().timeLeft');
+  log(afterTimeAd >= tBeforeAd + 28, '看完广告加时 → 时间 +30 秒', tBeforeAd + ' → ' + afterTimeAd);
+
+  // 3) 卡槽广告位 → 看广告解锁一格（本局）
+  await tap(c, 195, 739);      // 卡槽第 8 格「看广告」
+  ovA = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ovA && ovA.kind === 'slotAdOffer', '卡槽广告位 → 「解锁卡槽」弹窗', ovA && ovA.kind);
+  await tap(c, 195, 436);      // 看广告解锁卡槽
+  await sleep(1500);
+  const afterSlotAd = await c.ev('(function(){ var s = window.__MINIGAME__.getState(); return { n: s.slotUnlockedCount, cap: window.__MINIGAME__.slotCapacity(), ov: window.__MINIGAME__.getOverlay() }; })()');
+  log(afterSlotAd.n === 1 && afterSlotAd.cap === 8 && !afterSlotAd.ov, '看完广告 → 本局卡槽 7→8 格', JSON.stringify(afterSlotAd));
+
   /* ---------- 加时弹窗（第 4 阶段 剩余） ---------- */
   await tap(c, 270, 81);   // 倒计时旁边的「＋」
   let ovT = await c.ev('window.__MINIGAME__.getOverlay()');

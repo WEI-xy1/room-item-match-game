@@ -157,6 +157,20 @@
     return audio;
   }
 
+  /* ------------------------------ 激励视频广告 ------------------------------ */
+
+  /**
+   * tt.createRewardedVideoAd 包装。没有这个 API（或参数错误）时返回 null，
+   * 上层用 Ads.show(...) 会走「广告不可用」分支，不会卡流程。
+   * 抖音的激励视频：ad.onClose(res => res.isEnded) / ad.show() / ad.load()
+   */
+  function createRewardedVideoAd(adUnitId) {
+    if (!_tt || typeof _tt.createRewardedVideoAd !== 'function') return null;
+    try {
+      return _tt.createRewardedVideoAd({ adUnitId: adUnitId });
+    } catch (e) { return null; }
+  }
+
   /* ------------------------------ 生命周期 ------------------------------ */
 
   function onShow(cb) {
@@ -198,6 +212,7 @@
     storage: storage,
     loadImage: loadImage,
     createAudio: createAudio,
+    createRewardedVideoAd: createRewardedVideoAd,
     onShow: onShow,
     onHide: onHide,
     frame: frame,

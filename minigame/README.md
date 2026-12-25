@@ -16,6 +16,7 @@ minigame/                     ← 上传给抖音开发者工具的就是这个�
     ├── store.js              本地存档（tt.setStorageSync）
     ├── room3d-canvas.js      3D 房间 Canvas 自绘（投影同 H5；家具用 per-room PNG）
     ├── sound.js              音效层（Platform.createAudio 实例池，API 同 H5 Sound）
+    ├── ads.js                激励视频广告层（tt.createRewardedVideoAd；adUnitId 是占位符）
     ├── app.js                主程序：首页 / 地图 / 游戏 + 弹窗 + 道具 + 计时 + 3D 房间
     ├── assets/furniture/<room>/  10 个房间 × 各自调色板的透明家具贴图（95 张，961KB）
     ├── assets/scenes/*.jpg   10 个房间场景背景（540×1125，共 310KB）
@@ -39,6 +40,7 @@ tools/export-minigame-furniture.js  重新导出 per-room 透明家具 PNG（95 
 tools/export-minigame-items.js      重新导出透明物品图标 PNG（90 张）
 tools/gen-minigame-audio.py         生成 11 个合成 WAV 音效
 tools/audit-minigame.js        自动验收（无头 Chrome 跑 dev.html，覆盖 首页→地图→3D房间→游戏→通关）
+tools/audit-minigame-prod.js   上线前静态检查（必备文件/JSON/DOM 残留/require/包体）
 ```
 
 ## 怎么看效果 / 怎么验证
@@ -70,7 +72,15 @@ node tools/audit-minigame.js
 - [x] 第 5 阶段：音效（11 个合成 WAV，Platform.createAudio 实例池；接上点击/入槽/三消/胜负等）
       · 场景背景 JPG（10 房间，540×1125，共 310KB）· 棋盘/卡槽的物品图标改为 PNG
       （房间图标等小 emoji 仍保留）· 安全区：safeTop/safeBottom 顶栏下移、卡槽上移、协议弹窗避让
-- [ ] 第 6 阶段：抖音开发者工具 + 真机自测、删调试入口
+- [ ] 第 6 阶段（进行中）：✅ 激励视频广告接入（tt.createRewardedVideoAd 包装 + 道具补次/加时 +30s/
+      卡槽 +1 格/失败扩容复活 + dev 模拟广告）· 静态上线检查脚本；
+      待做：抖音开发者工具 + 真机自测（本机未安装开发者工具）· 换真实 appid / 广告位
+
+## 上线前必改（占位符）
+
+- `project.config.json` 的 `appid`: `ttPLACEHOLDER000001` → 真实小游戏 AppID
+- `src/ads.js` 的 `AD_UNIT_ID`: `adunit-PLACEHOLDER000001` → 流量主后台「激励视频」广告位
+- 真机跑一遍：音效是否出声、激励视频 onClose(res.isEnded) 是否正常、全面屏安全区
 
 ## 约定
 

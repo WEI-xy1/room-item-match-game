@@ -9,7 +9,7 @@
 
   function req(path) { return require(path); }
 
-  var Platform, Engine, Levels, DATA, UI, Store, R3Canvas, Sound;
+  var Platform, Engine, Levels, DATA, UI, Store, R3Canvas, Sound, Ads;
   if (typeof require === 'function') {
     Platform = req('./platform.js');
     Engine = req('./core/engine.js');
@@ -19,6 +19,7 @@
     Store = req('./store.js');
     R3Canvas = req('./room3d-canvas.js');
     Sound = req('./sound.js');
+    Ads = req('./ads.js');
   } else {
     Platform = global.MiniGamePlatform;
     Engine = global.Engine;
@@ -28,6 +29,7 @@
     Store = global.Store;
     R3Canvas = global.Room3DCanvas;
     Sound = global.MiniGameSound;
+    Ads = global.MiniGameAds;
   }
 
   // env / 尺寸在 start() 里再从 Platform.env 取：浏览器 dev 壳是按 <script> 顺序加载的，
@@ -366,7 +368,7 @@
 
   function useProp(kind) {
     if (state.busy || state.over || overlay) return;
-    if (state.props[kind] <= 0) { toast('道具用完了（看广告补充：下一阶段接入）'); return; }
+    if (state.props[kind] <= 0) { openPropAdOffer(kind); return; }
     if (kind === 'undo') return doUndo();
     if (kind === 'remove') return doRemove();
     if (kind === 'shuffle') return doShuffle();
@@ -900,7 +902,7 @@
       if (locked) {
         UI.text(si === firstLocked ? '看广告' : '🔒', sx + slotSize / 2, sy + slotSize / 2,
           { size: si === firstLocked ? 10 : 14, align: 'center', color: '#b06a18', weight: 800 });
-        if (active && si === firstLocked) UI.hit('slot-ad', sx, sy, slotSize, slotSize, function () { toast('卡槽广告：下一阶段接入'); });
+        if (active && si === firstLocked) UI.hit('slot-ad', sx, sy, slotSize, slotSize, function () { openSlotAdOffer(); });
         continue;
       }
 
@@ -988,6 +990,45 @@
   /** 打开某个房间的 3D 展示（Canvas 自绘） */
   function openRoom3D(roomIdx) {
     openDialog({ kind: 'room3d', room: roomIdx, yaw: -24, cleared: roomClearedCount(roomIdx), drag: null });
+  }
+
+  /* ---------------- 激励视频广告（真机 tt 激励视频 / dev 模拟广告） ---------------- */
+
+  /** 统一广告入口：真机走 Ads（tt.createRewardedVideoAd），dev shim 走模拟广告弹窗 */
+  function playRewardedAd(reason, onDone) {
+    if (Platform.isShim) {
+      openDialog({ kind: 'mockAd', t0: Date.now(), dur: 1200, onDone: onDone, reason: reason || '' });
+      return;
+    }
+    Ads.show(reason, onDone);
+  }
+
+  /** 道具用完 → 看广告 +1 次 */
+  function openPropAdOffer(kind) {
+    openDialog({ kind: 'propAdOffer', prop: kind });
+  }
+
+  /** 点卡槽广告位 / 失败弹窗 → 看广告解锁一格卡槽（本局有效，最多 9 格） */
+  function openSlotAdOffer() {
+    if (slotCapacity() >= SLOT_TOTAL) { toast('卡槽已经全部解锁了'); return; }
+    openDialog({ kind: 'slotAdOffer' });
+  }
+
+  /** 广告看完的奖励：本局卡槽 +1 格；失败态则复活继续 */
+  function unlockSlotByAd() {
+    if (slotCapacity() >= SLOT_TOTAL) return;
+    state.slotUnlockedCount = Math.min(SLOT_TOTAL - SLOT_FREE, state.slotUnlockedCount + 1);
+    Sound.unlockSlot();
+    if (state.over && state.loseReason === 'slot') {
+      state.over = false;
+      state.loseReason = '';
+      timePaused = false;
+      timeDeadline = Date.now() + state.timeLeft * 1000;
+      toast('已解锁一格卡槽，继续！');
+    } else {
+      toast('已解锁一格卡槽');
+    }
+    checkGameState();
   }
 
   /** 教程弹窗（首页「怎么玩」与第 1 关开局自动弹共用） */
@@ -1214,7 +1255,13 @@
     UI.text('📺', dx + 46, dy + 155, { size: 22, align: 'center' });
     UI.text('看广告 +' + Levels.AD_TIME_GAIN + ' 秒', dx + 70, dy + 146, { size: 14.5, weight: 800, color: '#47311f' });
     UI.text('免费，看完立即到账', dx + 70, dy + 168, { size: 11, color: '#8b7159' });
-    UI.hit('to-ad', dx + 20, dy + 124, dw - 40, 62, function () { toast('广告 SDK 接入阶段后可用'); });
+    UI.hit('to-ad', dx + 20, dy + 124, dw - 40, 62, function () {
+      playRewardedAd('观看广告加时', function (ok) {
+        if (ok) addTime(Levels.AD_TIME_GAIN);
+        else toast('未看完广告，没有获得奖励');
+        closeDialog();
+      });
+    });
 
     var coin = Store.state.coins || 0;
     var canCoin = coin >= Levels.COIN_TIME_COST;
@@ -1280,6 +1327,90 @@
       { fill: UI.linearGradient(0, dy + dh - 66, 0, dy + dh - 20, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 15, weight: 800 });
   }
 
+  /* ---------------- 广告相关弹窗 ---------------- */
+
+  /** dev shim 用的模拟激励视频（1.2 秒）；真机不会走这里 */
+  function drawMockAd() {
+    var ctx = UI.ctx;
+    ctx.save(); ctx.fillStyle = 'rgba(10,8,6,0.86)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+
+    var dw = Math.min(W - 40, 330), dh = 280;
+    var dx = (W - dw) / 2, dy = (H - dh) / 2;
+    UI.fillRoundRect(dx, dy, dw, dh, 22, '#fffaf2');
+
+    UI.text('📺', W / 2, dy + 50, { size: 42, align: 'center' });
+    UI.text('激励视频广告', W / 2, dy + 98, { size: 20, weight: 900, align: 'center', color: '#47311f' });
+    UI.text('开发环境模拟 · 真机调用 tt.createRewardedVideoAd', W / 2, dy + 122, { size: 10, align: 'center', color: '#8b7159' });
+
+    var leftMs = Math.max(0, overlay.t0 + overlay.dur - Date.now());
+    var left = Math.ceil(leftMs / 1000);
+    UI.text(left > 0 ? ('广告播放中… ' + left + ' 秒') : '广告播完，正在发放奖励…', W / 2, dy + 160,
+      { size: 12.5, align: 'center', color: '#5e4a3a' });
+
+    var pw = dw - 56, px = dx + 28, py = dy + 182;
+    UI.fillRoundRect(px, py, pw, 8, 4, '#e9ddcf');
+    var prog = clamp(1 - leftMs / overlay.dur, 0, 1);
+    if (prog > 0.02) UI.fillRoundRect(px, py, Math.max(8, pw * prog), 8, 4, '#ff9a64');
+
+    UI.button('mockad-skip', dx + 24, dy + 212, dw - 48, 40, '跳过（不发奖励）', function () {
+      var cb = overlay.onDone;
+      overlay = null;
+      toast('未看完广告，没有获得奖励');
+      if (cb) cb(false);
+    }, { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 13, weight: 700 });
+  }
+
+  var PROP_NAMES = { undo: '撤销', remove: '移出', shuffle: '洗牌', hint: '提示' };
+
+  function drawPropAdOffer() {
+    var ctx = UI.ctx;
+    ctx.save(); ctx.fillStyle = 'rgba(25,16,8,0.55)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+
+    var dw = Math.min(W - 48, 330), dh = 290;
+    var dx = (W - dw) / 2, dy = (H - dh) / 2 - 10;
+    UI.fillRoundRect(dx, dy, dw, dh, 22, '#fffaf2');
+    UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 22, '#ecd9c0', 1.5);
+
+    var nm = PROP_NAMES[overlay.prop] || '道具';
+    UI.text('🎬', W / 2, dy + 44, { size: 38, align: 'center' });
+    UI.text(nm + '用完了', W / 2, dy + 86, { size: 20, weight: 900, align: 'center', color: '#47311f' });
+    UI.text('看一段短广告，换 1 次「' + nm + '」', W / 2, dy + 114, { size: 12.5, align: 'center', color: '#8b7159' });
+    UI.button('prop-ad-go', dx + 24, dy + 140, dw - 48, 46, '看广告 +1 次', function () {
+      var kind = overlay.prop;
+      playRewardedAd('观看广告获得道具', function (ok) {
+        if (ok) { state.props[kind] = (state.props[kind] || 0) + 1; toast('获得 1 次道具'); }
+        else toast('未看完广告，没有获得奖励');
+        closeDialog();
+      });
+    }, { fill: UI.linearGradient(0, dy + 140, 0, dy + 186, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 15, weight: 800 });
+    UI.button('prop-ad-no', dx + 24, dy + 198, dw - 48, 42, '算了', function () { closeDialog(); },
+      { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
+  }
+
+  function drawSlotAdOffer() {
+    var ctx = UI.ctx;
+    ctx.save(); ctx.fillStyle = 'rgba(25,16,8,0.55)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+
+    var dw = Math.min(W - 48, 330), dh = 310;
+    var dx = (W - dw) / 2, dy = (H - dh) / 2 - 10;
+    UI.fillRoundRect(dx, dy, dw, dh, 22, '#fffaf2');
+    UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 22, '#ecd9c0', 1.5);
+
+    UI.text('🎬', W / 2, dy + 44, { size: 38, align: 'center' });
+    UI.text('解锁卡槽', W / 2, dy + 86, { size: 20, weight: 900, align: 'center', color: '#47311f' });
+    UI.text('看一段短广告，本局卡槽会多出一格。', W / 2, dy + 112, { size: 12.5, align: 'center', color: '#8b7159' });
+    UI.text('两个广告位需分别解锁，本局有效', W / 2, dy + 132, { size: 11, align: 'center', color: '#a99986' });
+    UI.button('slot-ad-go', dx + 24, dy + 156, dw - 48, 46, '看广告解锁卡槽', function () {
+      playRewardedAd('观看广告解锁一格卡槽', function (ok) {
+        if (ok) unlockSlotByAd();
+        else toast('未看完广告，没有获得奖励');
+        closeDialog();
+      });
+    }, { fill: UI.linearGradient(0, dy + 156, 0, dy + 202, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 15, weight: 800 });
+    UI.button('slot-ad-no', dx + 24, dy + 214, dw - 48, 42, '先不用', function () { closeDialog(); },
+      { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
+  }
+
   function drawOverlay() {
     if (overlay.kind === 'tutorial') { drawTutorialDialog(); return; }
     if (overlay.kind === 'settings') { drawSettingsDialog(); return; }
@@ -1288,6 +1419,9 @@
     if (overlay.kind === 'resetConfirm') { drawResetConfirm(); return; }
     if (overlay.kind === 'timeOffer') { drawTimeOfferDialog(); return; }
     if (overlay.kind === 'room3d') { drawRoom3DOverlay(); return; }
+    if (overlay.kind === 'mockAd') { drawMockAd(); return; }
+    if (overlay.kind === 'propAdOffer') { drawPropAdOffer(); return; }
+    if (overlay.kind === 'slotAdOffer') { drawSlotAdOffer(); return; }
 
     var ctx = UI.ctx;
     ctx.save();
@@ -1296,7 +1430,8 @@
     ctx.restore();
 
     var dw = Math.min(W - 48, 330);
-    var dh = overlay.kind === 'win' ? 360 : ((overlay.kind === 'lose' && overlay.isTimeout) ? 400 : 300);
+    var loseWithSlotAd = overlay.kind === 'lose' && !overlay.isTimeout && slotCapacity() < SLOT_TOTAL;
+    var dh = overlay.kind === 'win' ? 360 : ((overlay.kind === 'lose' && (overlay.isTimeout || loseWithSlotAd)) ? 400 : 300);
     var dx = (W - dw) / 2, dy = (H - dh) / 2 - 20;
     UI.fillRoundRect(dx, dy, dw, dh, 22, '#fffaf2');
     UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 22, '#ecd9c0', 1.5);
@@ -1337,11 +1472,20 @@
         { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
       UI.button('ov-map', dx + 24, dy + 262, dw - 48, 42, '返回地图', function () { go('map'); },
         { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
+    } else if (loseWithSlotAd) {
+      UI.text('😵', W / 2, dy + 44, { size: 42, align: 'center' });
+      UI.text('卡槽满了', W / 2, dy + 90, { size: 22, weight: 900, align: 'center', color: '#47311f' });
+      UI.text('还剩 ' + overlay.remain + ' 件没收拾，差一点点。', W / 2, dy + 124, { size: 13, align: 'center', color: '#8b7159' });
+      UI.button('ov-slotad', dx + 24, dy + 154, dw - 48, 46, '🎬 看广告 · 扩充 1 格卡槽', function () { openSlotAdOffer(); },
+        { fill: UI.linearGradient(0, dy + 154, 0, dy + 200, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 16, weight: 800 });
+      UI.button('ov-retry', dx + 24, dy + 210, dw - 48, 42, '再来一次', function () { startLevel(state.level); },
+        { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
+      UI.button('ov-map', dx + 24, dy + 262, dw - 48, 42, '返回地图', function () { go('map'); },
+        { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
     } else {
-      UI.text(overlay.isTimeout ? '⏱️' : '😵', W / 2, dy + 44, { size: 42, align: 'center' });
-      UI.text(overlay.isTimeout ? '时间到了' : '卡槽满了', W / 2, dy + 90, { size: 22, weight: 900, align: 'center', color: '#47311f' });
-      UI.text(overlay.isTimeout ? ('还剩 ' + overlay.remain + ' 件没收拾') : ('还剩 ' + overlay.remain + ' 件没收拾，差一点点。'),
-        W / 2, dy + 124, { size: 13, align: 'center', color: '#8b7159' });
+      UI.text('😵', W / 2, dy + 44, { size: 42, align: 'center' });
+      UI.text('卡槽满了', W / 2, dy + 90, { size: 22, weight: 900, align: 'center', color: '#47311f' });
+      UI.text('还剩 ' + overlay.remain + ' 件没收拾，差一点点。', W / 2, dy + 124, { size: 13, align: 'center', color: '#8b7159' });
       UI.button('ov-retry', dx + 24, dy + 156, dw - 48, 46, '再来一次', function () { startLevel(state.level); },
         { fill: UI.linearGradient(0, dy + 156, 0, dy + 202, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 16, weight: 800 });
       UI.button('ov-map', dx + 24, dy + 214, dw - 48, 42, '返回地图', function () { go('map'); },
@@ -1377,6 +1521,11 @@
       pendingTutorial = 0;
       openTutorial();
     }
+    if (overlay && overlay.kind === 'mockAd' && Date.now() - overlay.t0 >= overlay.dur) {
+      var mockCb = overlay.onDone;
+      overlay = null;
+      if (mockCb) mockCb(true);
+    }
     tickTimer();
     drawAll();
     Platform.frame(loop);
@@ -1401,6 +1550,7 @@
     applyEnv();
     Store.load();
     Sound.setEnabled(Store.state.sound !== false);
+    Ads.preload();
     // 所有按钮/弹窗点击播 click 音；点牌另有 tap 音（不重复播 click）
     UI.setTapSound(function (h) {
       if (h && h.id && String(h.id).indexOf('tile-') === 0) return;
