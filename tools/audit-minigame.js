@@ -1,11 +1,14 @@
 /* =========================================================================
- * 抖音小游戏版 · 第 1 阶段验收
+ * 抖音小游戏版 · 自动验收（Chrome + tt-shim）
  *   node tools/audit-minigame.js
- * 在 Chrome 里通过 tt-shim 加载 minigame/dev.html（与抖音里跑的同一份 game.js）：
- *   - 平台层初始化成功：上屏 canvas 780×1688（390×844@2x）、env/dpr/safeArea 正确
- *   - 核心三件套可加载：30 关都能用标定数据生成出合法棋盘
- *   - 启动画面真的画出来了（canvas 有内容）
- *   - 存储封装可用（tt.setStorageSync → get）
+ * 在 Chrome 里用 tt-shim 加载 tools/minigame-dev/dev.html，
+ * 跑的是与抖音里同一份 minigame/game.js + src/app.js：
+ *   1) 平台层：canvas 780×1688、env 390×844、storage 往返
+ *   2) 核心逻辑：30 关都能生成合法棋盘
+ *   3) 首页 → 点「开始收拾」→ 地图 → 点第 1 关 → 游戏
+ *   4) 用真实鼠标事件点一张可点的牌 → 进卡槽
+ *   5) 倒计时在走
+ *   6) 按生成解法点完 → 通关弹窗（win overlay）
  * ========================================================================= */
 const fs = require('fs');
 const path = require('path');
@@ -15,7 +18,7 @@ const { spawn } = require('child_process');
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const PORT = 9966;
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8000';
-const OUT = path.join(__dirname, '..', 'preview', 'minigame-phase2.png');
+const PREVIEW = path.join(__dirname, '..', 'preview');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const results = [];
@@ -56,6 +59,13 @@ class CDP {
   }
 }
 
+async function shot(c, name) {
+  const s = await c.send('Page.captureScreenshot', { format: 'png' });
+  const out = path.join(PREVIEW, name);
+  fs.writeFileSync(out, Buffer.from(s.data, 'base64'));
+  return out;
+}
+
 (async () => {
   const dd = path.join(os.tmpdir(), 'rimg-mg-' + Date.now());
   const proc = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + dd,
@@ -71,6 +81,10 @@ class CDP {
   await c.send('Runtime.enable');
   await c.send('Page.enable');
   await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+
+  await c.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: "try { localStorage.removeItem('room_item_match_save_v1'); } catch (e) {}"
+  });
   await c.send('Page.navigate', { url: BASE + '/tools/minigame-dev/dev.html' });
 
   let ready = false;
@@ -80,73 +94,121 @@ class CDP {
     await sleep(300);
   }
   log(!!ready, 'dev.html 里 minigame/game.js 启动成功（tt-shim）');
+  if (!ready) throw new Error('minigame 未启动');
 
   const info = await c.ev(`(() => {
     const m = window.__MINIGAME__ || {};
     const cv = document.getElementById('gameCanvas');
-    let darkPixels = 0, total = 0;
-    if (cv) {
-      const ctx = cv.getContext('2d');
-      const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
-      total = d.length / 4;
-      for (let i = 0; i < d.length; i += 4) {
-        if (d[i] < 130 && d[i+1] < 120 && d[i+2] < 110) darkPixels++;
-      }
-    }
     return {
       phase: m.phase, engine: m.engine, levels: m.levels, dataCount: m.dataCount,
       startLevelCount: m.startLevelCount, env: m.env || null,
-      canvasW: cv ? cv.width : 0, canvasH: cv ? cv.height : 0,
-      darkPixels, total
+      canvasW: cv ? cv.width : 0, canvasH: cv ? cv.height : 0, screen: m.getScreen ? m.getScreen() : null
     };
   })()`);
-
-  log(info.engine && info.levels && info.dataCount === 30, '核心逻辑三件套已加载', `engine=${info.engine} levels=${info.levels} data=${info.dataCount}`);
+  log(info.phase === 3 && info.engine && info.levels && info.dataCount === 30, '第 3 阶段：app 已加载、核心三件套在', 'phase=' + info.phase);
   log(info.startLevelCount === 30, '30 关用标定数据都能生成合法棋盘', 'ok=' + info.startLevelCount + '/30');
   log(info.env && info.env.w === 390 && info.env.h === 844, 'env 读到 390×844', JSON.stringify(info.env));
-  log(info.canvasW === 780 && info.canvasH === 1688, '上屏 canvas 为 780×1688（390×844 @2x）', info.canvasW + '×' + info.canvasH);
-  log(info.darkPixels > 1000, '启动画面确实画出来了（有深色文字像素）', 'dark=' + info.darkPixels + ' / ' + info.total);
+  log(info.canvasW === 780 && info.canvasH === 1688, '上屏 canvas 为 780×1688', info.canvasW + '×' + info.canvasH);
+  log(info.screen === 'home', '启动后停在首页', 'screen=' + info.screen);
+  const p0 = await shot(c, 'minigame-phase3-home.png');
 
-  const st = await c.ev(`(() => {
+  const st0 = await c.ev(`(() => {
     const P = window.MiniGamePlatform;
     P.storage.set('__mg_test', { a: 1, b: 'x' });
     const v = P.storage.get('__mg_test');
     P.storage.remove('__mg_test');
-    const after = P.storage.get('__mg_test');
-    return { v, after };
+    return { v, after: P.storage.get('__mg_test') };
   })()`);
-  log(st && st.v && st.v.a === 1 && st.v.b === 'x' && st.after === null, 'Platform.storage 存取往返正常', JSON.stringify(st));
+  log(st0 && st0.v && st0.v.a === 1 && st0.after === null, 'Platform.storage 存取往返正常');
 
-  /* ---------- 第 2 阶段：Canvas UI 工具层 ---------- */
-  const phase = await c.ev('window.__MINIGAME__.phase');
-  log(phase === 2, '第 2 阶段：UI 工具层已加载', 'phase=' + phase);
-
-  const before = await c.ev('window.__MINIGAME__.getCounter()');
-  const bb = await c.ev('window.__MINIGAME__.demoButton');
-  const cx = Math.round(bb.x + bb.w / 2), cy = Math.round(bb.y + bb.h / 2);
-  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cx, y: cy });
-  await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
-  await sleep(80);
-  await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
-  await sleep(200);
-  const after = await c.ev('window.__MINIGAME__.getCounter()');
-  log(after === before + 1, 'Canvas 按钮热区生效：点一下计数器 +1', before + ' → ' + after);
-
-  let animDone = false;
-  for (let i = 0; i < 30; i++) {
-    animDone = await c.ev('window.__MINIGAME__.getAnimDone()');
-    if (animDone) break;
-    await sleep(60);
-  }
-  log(animDone, '点击后补间动画（tween）跑完', 'animSeq=' + (await c.ev('window.__MINIGAME__.getAnimSeq()')));
-
-  const s = await c.send('Page.captureScreenshot', { format: 'png' });
-  fs.writeFileSync(OUT, Buffer.from(s.data, 'base64'));
-  log(fs.existsSync(OUT), '截图已保存', OUT);
-
-  c.ws.close();
-  proc.kill();
+  /* ---------- 首页 → 点「开始收拾」→ 地图 ---------- */
+  const homeBtn = await c.ev(`(() => {
+    // 首页的「开始收拾」：居中、y=268+26（无安全区）
+    return { x: 195, y: 294 };
+  })()`);
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: homeBtn.x, y: homeBtn.y });
+  await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: homeBtn.x, y: homeBtn.y, button: 'left', clickCount: 1 });
+  await sleep(60);
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: homeBtn.x, y: homeBtn.y, button: 'left', clickCount: 1 });
   await sleep(300);
+  const screen1 = await c.ev('window.__MINIGAME__.getScreen()');
+  log(screen1 === 'map', '点首页「开始收拾」→ 进入关卡地图', 'screen=' + screen1);
+  await shot(c, 'minigame-phase3-map.png');
+
+  /* ---------- 地图 → 点第 1 关 → 游戏 ---------- */
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 48, y: 88 });
+  await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 48, y: 88, button: 'left', clickCount: 1 });
+  await sleep(60);
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 48, y: 88, button: 'left', clickCount: 1 });
+  await sleep(400);
+
+  const g0 = await c.ev(`(() => {
+    const s = window.__MINIGAME__.getState();
+    return {
+      screen: window.__MINIGAME__.getScreen(), level: s.level, items: s.items.length,
+      tiles: s.cfg.tiles, timeLeft: s.timeLeft, freeCount: s.freeCount,
+      hasLayout: !!s.layout, cell: s.layout && Math.round(s.layout.cell * 10) / 10,
+      shell: Math.round(s.layout ? s.layout.size : 0)
+    };
+  })()`);
+  log(g0.screen === 'game' && g0.level === 1, '地图点第 1 关 → 进入游戏', JSON.stringify(g0));
+  log(g0.items === g0.tiles && g0.items > 0, '棋盘已生成（items = cfg.tiles）', g0.items + ' 张');
+  log(g0.hasLayout && g0.shell >= 45, '棋盘布局已算好（卡片尺寸 ' + g0.shell + 'px）', 'cell=' + g0.cell);
+  const p3 = await shot(c, 'minigame-phase3-game.png');
+
+  /* ---------- 倒计时在走 ---------- */
+  const t1 = await c.ev('window.__MINIGAME__.getState().timeLeft');
+  await sleep(1300);
+  const t2 = await c.ev('window.__MINIGAME__.getState().timeLeft');
+  log(t2 < t1, '倒计时在走', t1 + ' → ' + t2);
+
+  /* ---------- 用真实鼠标点一张可点的牌 → 进卡槽 ---------- */
+  const tile = await c.ev(`(() => {
+    const M = window.__MINIGAME__, s = M.getState(), L = s.layout;
+    let id = -1;
+    for (let i = 0; i < s.items.length; i++) if (s.items[i].alive && M.isItemFree(i)) { id = i; break; }
+    if (id < 0) return null;
+    const it = s.items[id];
+    // 与 app.js 的 drawGame 常量一致：BOARD_X=3, BOARD_Y=108
+    const x = 3 + L.ox + it.x * L.cell + L.size / 2;
+    const y = 108 + L.oy + it.y * L.cell + L.size / 2;
+    return { id: id, x: x, y: y };
+  })()`);
+  log(!!tile, '找到一张可点的牌', tile ? 'id=' + tile.id : 'none');
+
+  if (tile) {
+    const bx = Math.round(tile.x), by = Math.round(tile.y);
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: bx, y: by });
+    await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: bx, y: by, button: 'left', clickCount: 1 });
+    await sleep(60);
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: bx, y: by, button: 'left', clickCount: 1 });
+    await sleep(300);
+    const after = await c.ev(`(() => { const s = window.__MINIGAME__.getState(); return { slot: s.slot.length, alive: s.items[${tile.id}].alive, remain: s.freeCount }; })()`);
+    log(after.slot === 1 && after.alive === false, '点击卡片 → 进卡槽、棋盘移除', JSON.stringify(after));
+  }
+
+  /* ---------- 用生成解法整关点完 → 通关弹窗 ---------- */
+  const win = await c.ev(`(async () => {
+    const M = window.__MINIGAME__;
+    const s = M.getState();
+    // 已经点过一张，如果已经在槽里就从解法序列里跳过
+    const order = s.board.order.slice();
+    for (const id of order) {
+      if (s.over) break;
+      const it = s.items[id];
+      if (it && it.alive) {
+        M.onTileClick(id);
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+    await new Promise(r => setTimeout(r, 200));
+    const o = M.getOverlay();
+    return { over: s.over, kind: o && o.kind, stars: o && o.stars, reward: o && o.reward, unlocked: 0 };
+  })()`, true);
+  log(win.over && win.kind === 'win', '按解法点完 → 通关', JSON.stringify(win));
+  await shot(c, 'minigame-phase3-win.png');
+
+  c.ws.close(); proc.kill(); await sleep(300);
   try { fs.rmSync(dd, { recursive: true, force: true }); } catch (e) {}
 
   const failed = results.filter((r) => !r.ok);

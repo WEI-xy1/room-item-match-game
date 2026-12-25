@@ -1,0 +1,711 @@
+/* =========================================================================
+ * 房间物品碰碰碰 · 抖音小游戏主程序（Canvas 2D）
+ * -------------------------------------------------------------------------
+ * 第 3 阶段：首页 / 关卡地图 / 游戏界面（卡片、卡槽、HUD、倒计时）
+ *
+ * 从 H5 的 js/app.js 里移植「纯逻辑」部分（状态、点击、三消、计时、胜负），
+ * 把 DOM 渲染全部换成 Canvas 绘制（UI 工具层）。
+ *
+ * 本阶段先不做的：弹窗体系（教程/设置/关于/协议）、道具效果、
+ * 广告 SDK、3D 房间、音效 → 后续阶段补。
+ * ========================================================================= */
+(function (global) {
+  'use strict';
+
+  function req(path) { return require(path); }
+
+  var Platform, Engine, Levels, DATA, UI, Store;
+  if (typeof require === 'function') {
+    Platform = req('./platform.js');
+    Engine = req('./core/engine.js');
+    Levels = req('./core/levels.js');
+    DATA = req('./core/levels.data.js');
+    UI = req('./ui.js');
+    Store = req('./store.js');
+  } else {
+    Platform = global.MiniGamePlatform;
+    Engine = global.Engine;
+    Levels = global.Levels;
+    DATA = global.LEVEL_DATA;
+    UI = global.MiniGameUI;
+    Store = global.Store;
+  }
+
+  // env / 尺寸在 start() 里再从 Platform.env 取：浏览器 dev 壳是按 <script> 顺序加载的，
+  // 模块执行时可能还没 Platform.init()（抖音里 game.js 会先 init 再 require，本也没问题）。
+  var env = null;
+  var W = 390, H = 844, U = 1;           // 以 390 宽为基准的缩放
+  var K_TILE = 0.98;                     // 卡片占格子的比例（与 H5 一致）
+  var SLOT_FREE = Levels.SLOT_FREE;      // 7
+  var SLOT_TOTAL = Levels.SLOT_TOTAL;    // 9
+  var COIN_PER_STAR = 12;
+
+  var HEAD_H = 52, HUD_H = 52, BOTTOM_H = 237;
+  var BOARD_X = 3, BOARD_W = 384;
+  var BOARD_Y = 108;                     // HEAD_H + HUD_H + 4
+  var BOARD_H = 497;
+
+  var screen = 'home';
+  var overlay = null;                    // 结算弹窗 {kind:'win'|'lose',...}
+  var toastMsg = '', toastUntil = 0;
+  var timeDeadline = 0, timePaused = false;
+  var lastTimeShown = -1;
+
+  var state = {
+    level: 1, h: 0.4, board: null, cfg: null,
+    items: [], slot: [], freeCount: 0, history: [],
+    props: { undo: 1, remove: 1, shuffle: 1, hint: 1 },
+    combo: 0, maxCombo: 0, over: false, busy: false,
+    startedAt: 0, layout: null, hintId: -1,
+    slotUnlockedCount: 0,
+    timeLimit: 60, timeLeft: 60, timeBonus: 0, timeUp: false, loseReason: ''
+  };
+
+  /* ---------------- 小工具 ---------------- */
+
+  function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+  function roomOfLevel(lv) { return Engine.ROOMS[Levels.roomOf(lv)]; }
+  function levelData(lv) {
+    var arr = DATA || [];
+    var row = arr[Math.max(0, Math.min(arr.length - 1, lv - 1))];
+    return row || { level: lv, h: 0.5, target: 0.3, measured: 0.3 };
+  }
+  function toast(msg) { toastMsg = msg; toastUntil = Date.now() + 1500; }
+
+  function go(s) {
+    screen = s;
+    overlay = null;
+    if (s !== 'game') { /* 计时器自然停止：tickTimer 只在 game 里跑 */ }
+  }
+
+  function slotCapacity() { return SLOT_FREE + state.slotUnlockedCount; }
+
+  function estimateAspect() {
+    // 与 H5 的 estimateBoardAspect 同一条公式（见 js/app.js 注释）
+    var appW = Math.min(460, W);
+    var appH = Math.min(940, H);
+    var bw = appW - 6;
+    var bh = Math.max(260, appH - 345);
+    return bw / bh;
+  }
+
+  /* ---------------- 棋盘取景（和 H5 的 boardFrame/layoutBoard 一致） ---------------- */
+
+  var FRAME_CACHE = {};
+
+  function boardFrame(aspect) {
+    var key = aspect.toFixed(3);
+    if (FRAME_CACHE[key]) return FRAME_CACHE[key];
+    var maxCols = 3, maxRows = 3, jitter = 0.08;
+    for (var lv = 1; lv <= Levels.TOTAL_LEVELS; lv++) {
+      var row = levelData(lv);
+      var area = 30;
+      try {
+        var cfg = Levels.levelConfig(lv, row.h);
+        area = Math.ceil(cfg.areaF);
+        jitter = Math.max(jitter, cfg.jitter || 0);
+      } catch (e) {}
+      var g = Levels.fitGrid(Math.max(16, area), aspect);
+      if (g.cols > maxCols) maxCols = g.cols;
+      if (g.rows > maxRows) maxRows = g.rows;
+    }
+    var frame = {
+      spanX: maxCols - 1 + jitter * 2 + K_TILE,
+      spanY: maxRows - 1 + jitter * 2 + K_TILE,
+      cols: maxCols, rows: maxRows, k: K_TILE
+    };
+    FRAME_CACHE[key] = frame;
+    return frame;
+  }
+
+  function computeLayout() {
+    var items = state.items;
+    if (!items.length) { state.layout = null; return; }
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (it.x < minX) minX = it.x; if (it.x > maxX) maxX = it.x;
+      if (it.y < minY) minY = it.y; if (it.y > maxY) maxY = it.y;
+    }
+    var frame = boardFrame(estimateAspect());
+    var cell = Math.max(24, Math.min(
+      (BOARD_W - 8) / frame.spanX,
+      (BOARD_H - 8) / frame.spanY
+    ));
+    var spanX = maxX - minX + K_TILE;
+    var spanY = maxY - minY + K_TILE;
+    state.layout = {
+      cell: cell, k: K_TILE, size: cell * K_TILE,
+      ox: (BOARD_W - spanX * cell) / 2 - minX * cell,
+      oy: (BOARD_H - spanY * cell) / 2 - minY * cell
+    };
+    // 画牌顺序：z 从小到大
+    var order = [];
+    for (var j = 0; j < items.length; j++) order.push(j);
+    order.sort(function (a, b) { return items[a].z - items[b].z; });
+    state._order = order;
+  }
+
+  /* ---------------- 入场 / 开局 ---------------- */
+
+  function startLevel(level) {
+    level = clamp(level | 0, 1, Levels.TOTAL_LEVELS);
+    if (level > Store.state.unlocked) { toast('先通过前面的关卡'); return; }
+    overlay = null;
+    var row = levelData(level);
+    var seed = (Engine.hash2(level, (Math.random() * 1e9) | 0) >>> 0) || 1;
+    var rnd = Engine.mulberry32(seed);
+    var aspect = estimateAspect();
+    var cfg = Levels.realizeConfig(Levels.levelConfig(level, row.h), rnd, aspect);
+    var board = null;
+    try { board = Engine.buildBoardStable(cfg, seed); } catch (e) { toast('生成失败，请再试一次'); return; }
+    if (!board) { toast('生成失败，请再试一次'); return; }
+
+    state.level = level;
+    state.h = row.h;
+    state.cfg = cfg;
+    state.board = board;
+    state.items = board.tiles.map(function (t, id) {
+      return { id: id, type: t.type, x: t.x, y: t.y, z: t.z, alive: true };
+    });
+    state.slot = [];
+    state.freeCount = board.tiles.length;
+    state.history = [];
+    state.props = { undo: 1, remove: 1, shuffle: 1, hint: 1 };
+    state.combo = 0;
+    state.maxCombo = 0;
+    state.over = false;
+    state.busy = false;
+    state.hintId = -1;
+    state.startedAt = Date.now();
+    state.slotUnlockedCount = 0;
+    state.timeLimit = Levels.timeLimit(level);
+    state.timeLeft = state.timeLimit;
+    state.timeBonus = 0;
+    state.timeUp = false;
+    state.loseReason = '';
+    state.layout = null;
+
+    computeLayout();
+
+    Store.state.stats.plays++;
+    Store.save();
+
+    timePaused = false;
+    timeDeadline = Date.now() + state.timeLeft * 1000;
+    lastTimeShown = state.timeLeft;
+    screen = 'game';
+  }
+
+  /* ---------------- 可点判定 / 点击 ---------------- */
+
+  function isItemFree(id) {
+    var item = state.items[id];
+    if (!item || !item.alive) return false;
+    var ups = state.board.blockedBy[id] || [];
+    for (var k = 0; k < ups.length; k++) {
+      if (state.items[ups[k]].alive) return false;
+    }
+    return true;
+  }
+
+  function pushHistory() {
+    if (state.over) return;
+    state.history.push({
+      slot: state.slot.map(function (s) { return { id: s.id, type: s.type }; }),
+      alive: state.items.map(function (it) { return it.alive; }),
+      freeCount: state.freeCount
+    });
+    if (state.history.length > 60) state.history.shift();
+  }
+
+  function onTileClick(id) {
+    if (state.busy || state.over || overlay) return;
+    var item = state.items[id];
+    if (!item || !item.alive) return;
+    if (!isItemFree(id)) { toast('上面还有东西压着'); return; }
+    if (state.slot.length >= slotCapacity()) return;
+
+    pushHistory();
+    state.hintId = -1;
+    item.alive = false;
+    state.freeCount--;
+    state.slot.push({ id: id, type: item.type });
+    resolveSlot();
+  }
+
+  function resolveSlot() {
+    if (state.over) return;
+    var counts = {};
+    for (var i = 0; i < state.slot.length; i++) {
+      var t = state.slot[i].type;
+      counts[t] = (counts[t] || 0) + 1;
+    }
+    var tripleType = -1;
+    for (var k in counts) if (counts[k] >= 3) { tripleType = Number(k); break; }
+
+    if (tripleType < 0) { state.combo = 0; checkGameState(); return; }
+
+    var idxs = [];
+    state.slot.forEach(function (s, i) { if (s.type === tripleType) idxs.push(i); });
+    var removeIdx = idxs.slice(0, 3);
+    state.combo++;
+    if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+    var set = {};
+    removeIdx.forEach(function (i) { set[i] = true; });
+    state.slot = state.slot.filter(function (_, i) { return !set[i]; });
+    // 连锁（理论上一次只消一组，保留扩展位，和 H5 一致）
+    checkGameState();
+  }
+
+  function checkGameState() {
+    if (state.over) return;
+    var remain = 0;
+    for (var i = 0; i < state.items.length; i++) if (state.items[i].alive) remain++;
+    var cap = slotCapacity();
+    if (remain === 0 && state.slot.length === 0) { winLevel(); return; }
+    if (state.slot.length >= cap) { loseLevel('卡槽满了', 'slot'); return; }
+    if (remain === 0 && state.slot.length > 0) loseLevel('没有可拿的物品了', 'slot');
+  }
+
+  /* ---------------- 胜负 ---------------- */
+
+  function winLevel() {
+    state.over = true;
+    state.busy = false;
+    var level = state.level;
+    var secs = Math.max(1, Math.round((Date.now() - state.startedAt) / 1000));
+    var cap = slotCapacity();
+    var freeSlot = cap - state.slot.length;
+    var stars = 1;
+    if (state.maxCombo >= 3 && secs < 240) stars = 3;
+    else if (freeSlot >= 3 && secs < 400) stars = 2;
+    stars = clamp(stars, 1, 3);
+    var reward = stars * COIN_PER_STAR + (state.maxCombo >= 3 ? 10 : 0);
+    var rec = Store.recordWin(level, stars, reward);
+    overlay = {
+      kind: 'win', level: level, stars: stars, reward: reward, secs: secs,
+      maxCombo: state.maxCombo, isNewBest: rec.isNewBest,
+      isLast: level >= Levels.TOTAL_LEVELS,
+      nextLevel: Math.min(Levels.TOTAL_LEVELS, level + 1)
+    };
+  }
+
+  function loseLevel(reason, cause) {
+    if (state.over) return;
+    state.over = true;
+    state.busy = false;
+    state.loseReason = cause || 'slot';
+    Store.recordLose(state.maxCombo);
+    var remain = 0;
+    for (var i = 0; i < state.items.length; i++) if (state.items[i].alive) remain++;
+    overlay = {
+      kind: 'lose', reason: reason, cause: state.loseReason,
+      remain: remain, isTimeout: state.loseReason === 'time'
+    };
+  }
+
+  /* ---------------- 计时 ---------------- */
+
+  function tickTimer() {
+    if (screen !== 'game' || state.over || overlay) return;
+    var leftMs = timeDeadline - Date.now();
+    var whole = Math.ceil(leftMs / 1000);
+    if (whole < 0) whole = 0;
+    if (whole !== state.timeLeft) state.timeLeft = whole;
+    if (leftMs <= 0 && !state.timeUp) {
+      state.timeUp = true;
+      state.timeLeft = 0;
+      loseLevel('时间到了', 'time');
+    }
+  }
+
+  function addTime(seconds) {
+    if (seconds <= 0) return 0;
+    state.timeLeft += seconds;
+    state.timeBonus += seconds;
+    timeDeadline += seconds * 1000;
+    state.timeUp = false;
+    if (state.over && state.loseReason === 'time') {
+      state.over = false;
+      state.loseReason = '';
+      overlay = null;
+    }
+    return seconds;
+  }
+
+  /* ==================== 绘制：首页 ==================== */
+
+  function drawHome() {
+    ctxBg('#fff7ec');
+
+    // 顶部小标
+    UI.text('堆叠三消 · 30 关', W / 2, 40 * U + env.safeTop, { size: 12, weight: 700, align: 'center', color: '#b4815a' });
+
+    // 标题
+    UI.text('房间物品', W / 2, 92 + env.safeTop, { size: 32, weight: 900, align: 'center', color: '#47311f' });
+    UI.text('碰碰碰', W / 2, 132 + env.safeTop, { size: 32, weight: 900, align: 'center', color: '#d9652f' });
+    UI.text('把乱糟糟的房间，一件件收拾干净', W / 2, 168 + env.safeTop, { size: 13, align: 'center', color: '#8b7159' });
+
+    // 5 个装饰小牌
+    var art = ['🧸', '📚', '🪴', '☕', '🕯️'];
+    var artBg = ['#ffd9e6', '#d7ecff', '#e3f7d9', '#fff0bf', '#e8dcff'];
+    var aw = 40, ag = 8, total = art.length * aw + (art.length - 1) * ag;
+    var ax = (W - total) / 2, ay = 195 + env.safeTop;
+    for (var i = 0; i < art.length; i++) {
+      var x = ax + i * (aw + ag);
+      UI.fillRoundRectShadow(x, ay, aw, aw, 10, artBg[i], { blur: 6, y: 3 });
+      UI.text(art[i], x + aw / 2, ay + aw / 2 + 1, { size: 24, align: 'center' });
+    }
+
+    // 按钮
+    var hasProgress = Store.state.unlocked > 1 || Store.clearedCount > 0;
+    var playLabel = hasProgress ? ('继续第 ' + Store.state.unlocked + ' 关') : '开始收拾';
+    var bw = 200, bh = 52;
+    UI.button('home-play', (W - bw) / 2, 268 + env.safeTop, bw, bh, playLabel, function () {
+      go('map');
+    }, {
+      fill: UI.linearGradient(0, 268, 0, 320, [[0, '#ffab7d'], [1, '#ff7d4d']]),
+      color: '#fff', size: 19, weight: 900, radius: 16
+    });
+
+    UI.button('home-howto', (W - 140) / 2, 334 + env.safeTop, 140, 40, '怎么玩', function () {
+      toast('玩法说明将在下一阶段接入');
+    }, {
+      fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 15, weight: 700, radius: 12
+    });
+
+    // 进度
+    UI.text('已收拾 ' + Store.clearedCount + ' / 30 关 · ★ ' + Store.totalStars + ' · 🪙 ' + Store.state.coins,
+      W / 2, 410 + env.safeTop, { size: 12, align: 'center', color: '#8b7159' });
+    UI.text('进度保存在本机', W / 2, 430 + env.safeTop, { size: 11, align: 'center', color: '#b0a090' });
+
+    // 设置按钮（占位）
+    UI.text('⚙️', W - 32, 32 + env.safeTop, { size: 22, align: 'center' });
+    UI.hit('home-settings', W - 56, 8 + env.safeTop, 44, 44, function () { toast('设置将在下一阶段接入'); });
+
+    // ---- 适龄提示 + 健康游戏忠告（合规项，首页显著位置） ----
+    var base = H - 158 * U;
+    // 8+ 徽章
+    UI.fillRoundRect(W / 2 - 130, base, 34, 26, 6, '#f4a259');
+    UI.text('8+', W / 2 - 113, base + 14, { size: 13, weight: 800, color: '#fff', align: 'center' });
+    UI.text('适龄提示：本游戏适合 8 岁以上用户', W / 2 - 88, base + 14, { size: 11.5, align: 'left', color: '#7a6a58' });
+
+    UI.text('健康游戏忠告', W / 2, base + 44, { size: 11, weight: 800, align: 'center', color: '#7a6a58' });
+    UI.paragraph('抵制不良游戏，拒绝盗版游戏。\n注意自我保护，谨防受骗上当。\n适度游戏益脑，沉迷游戏伤身。\n合理安排时间，享受健康生活。',
+      W / 2 - 108, base + 54, 216, { size: 10, lineHeight: 14, align: 'center', color: '#8c7b69' });
+    UI.text('著作权登记号：登记中', W / 2, H - 14, { size: 9, align: 'center', color: '#b0a090' });
+  }
+
+  /* ==================== 绘制：地图 ==================== */
+
+  function drawMap() {
+    ctxBg('#f7f0e4');
+
+    // 顶部栏
+    UI.text('←', 26, 32, { size: 24, weight: 800, color: '#47311f', align: 'center' });
+    UI.hit('map-back', 4, 8, 48, 48, function () { go('home'); });
+    UI.text('选择房间', W / 2, 26, { size: 17, weight: 900, align: 'center', color: '#47311f' });
+    UI.text('已收拾 ' + Store.clearedCount + ' / 30', W / 2, 44, { size: 11, align: 'center', color: '#8b7159' });
+    UI.text('🪙 ' + Store.state.coins, W - 18, 28, { size: 12, weight: 700, align: 'right', color: '#8b7159' });
+
+    // 30 个关卡：5 列 × 6 行
+    var cols = 5, rows = 6;
+    var gapX = 8, gapY = 8;
+    var cw = (W - 32 - (cols - 1) * gapX) / cols;
+    var ch = 44;
+    var gx = 16, gy = 66;
+    for (var lv = 1; lv <= 30; lv++) {
+      var r = Math.floor((lv - 1) / cols), c = (lv - 1) % cols;
+      var x = gx + c * (cw + gapX), y = gy + r * (ch + gapY);
+      var unlocked = lv <= Store.state.unlocked;
+      var stars = Store.state.stars[lv] || 0;
+      var room = roomOfLevel(lv);
+
+      var fill = unlocked ? '#fffaf2' : '#e9e0d4';
+      UI.fillRoundRect(x, y, cw, ch, 10, fill);
+      UI.strokeRoundRect(x + 0.5, y + 0.5, cw - 1, ch - 1, 10, unlocked ? '#e8d7c4' : '#d8cdbf', 1.2);
+
+      if (!unlocked) {
+        UI.text('🔒', x + cw / 2, y + ch / 2, { size: 16, align: 'center', color: '#8b7159' });
+      } else {
+        UI.text(String(lv), x + cw / 2, y + 16, { size: 15, weight: 800, align: 'center', color: '#47311f' });
+        // 星级：用实心/空心星
+        var starStr = '';
+        for (var s = 0; s < 3; s++) starStr += (s < stars ? '★' : '☆');
+        UI.text(starStr, x + cw / 2, y + 32, { size: 10, align: 'center', color: stars ? '#e8a33c' : '#c4b6a4' });
+
+        if (stars === 0) {
+          UI.text(room.icon, x + cw - 12, y + 12, { size: 10, align: 'center' });
+        }
+        (function (lv) {
+          UI.hit('map-lv-' + lv, x, y, cw, ch, function () { startLevel(lv); });
+        })(lv);
+      }
+    }
+
+    UI.text('通过当前关卡解锁下一关 · 每 3 关一个房间', W / 2, H - 36, { size: 11, align: 'center', color: '#a99986' });
+  }
+
+  function ctxBg(color) {
+    var ctx = UI.ctx;
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  /* ==================== 绘制：游戏界面 ==================== */
+
+  function tileColor(type) {
+    var room = roomOfLevel(state.level);
+    var p = room.items[type % room.items.length];
+    return p;
+  }
+
+  function drawTile(it, x, y, size, free) {
+    var p = tileColor(it.type);
+    var r = size * 0.16;
+    var ctx = UI.ctx;
+    ctx.save();
+    if (free) { ctx.shadowColor = 'rgba(255,255,255,0.9)'; ctx.shadowBlur = 6; }
+    UI.fillRoundRect(x, y, size, size, r, p.color);
+    ctx.restore();
+    UI.roundRectPath(ctx, x, y, size, size, r);
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = free ? 'rgba(255,255,255,0.96)' : 'rgba(255,255,255,0.40)';
+    ctx.stroke();
+
+    UI.text(p.icon, x + size / 2, y + size / 2 + 1, { size: Math.max(10, size * 0.62), align: 'center' });
+    if (!free) {
+      UI.fillRoundRect(x, y, size, size, r, 'rgba(58,38,20,0.28)');
+    }
+  }
+
+  function drawGame(active) {
+    var ctx = UI.ctx;
+    ctxBg('#f4ecff');
+
+    var room = roomOfLevel(state.level);
+    // ----- 顶部栏 -----
+    UI.text('←', 26, 26, { size: 23, weight: 800, color: '#47311f', align: 'center' });
+    if (active) UI.hit('g-back', 4, 4, 48, 44, function () { go('map'); });
+
+    UI.text('第 ' + state.level + ' 关', W / 2, 20, { size: 17, weight: 900, align: 'center', color: '#47311f' });
+    UI.text(room.icon + ' ' + room.name, W / 2, 38, { size: 11, align: 'center', color: '#8b7159' });
+
+    UI.text('↻', W - 26, 26, { size: 22, weight: 800, color: '#47311f', align: 'center' });
+    if (active) UI.hit('g-restart', W - 50, 4, 46, 44, function () { startLevel(state.level); });
+
+    // ----- HUD -----
+    var remain = 0;
+    for (var i = 0; i < state.items.length; i++) if (state.items[i].alive) remain++;
+    UI.text('还剩 ' + remain + ' 件 · 槽内 ' + state.slot.length, 14, 78, { size: 12, color: '#5e4a3a' });
+
+    var totalT = Math.max(1, state.timeLimit + state.timeBonus);
+    var ratio = state.timeLeft / totalT;
+    var timeColor = ratio <= 0.2 ? '#c93a22' : (ratio <= 0.4 ? '#b87a11' : '#2f6b45');
+    var mm = Math.floor(state.timeLeft / 60), ss = state.timeLeft % 60;
+    UI.text(mm + ':' + (ss < 10 ? '0' + ss : ss), W / 2, 80, { size: 34, weight: 900, align: 'center', color: timeColor });
+
+    // 加时按钮
+    UI.strokeRoundRect(W / 2 + 62, 68, 26, 26, 13, '#7fa88f', 1.6);
+    UI.text('+', W / 2 + 75, 81, { size: 17, weight: 800, align: 'center', color: '#2f6b45' });
+    if (active) UI.hit('g-time-add', W / 2 + 56, 62, 38, 38, function () { toast('加时：下一阶段接入'); });
+
+    if (state.combo >= 2) {
+      UI.text('连消 ×' + state.combo, W - 14, 78, { size: 11, weight: 800, align: 'right', color: '#d9652f' });
+    }
+
+    // ----- 棋盘 -----
+    if (state.layout && state.items.length) {
+      var L = state.layout;
+      var order = state._order || [];
+      for (var oi = 0; oi < order.length; oi++) {
+        var id = order[oi];
+        var it = state.items[id];
+        if (!it.alive) continue;
+        var x = BOARD_X + L.ox + it.x * L.cell;
+        var y = BOARD_Y + L.oy + it.y * L.cell;
+        var free = isItemFree(id);
+        drawTile(it, x, y, L.size, free);
+        if (active) {
+          (function (id, x, y) {
+            UI.hit('tile-' + id, x, y, L.size, L.size, function () { onTileClick(id); });
+          })(id, x, y);
+        }
+      }
+    }
+
+    // ----- 底部：卡槽 + 道具 -----
+    var slotSize = (W - 56) / 5;           // 5 列
+    var trayX = 14, trayY = H - BOTTOM_H + 22;
+    var trayW = W - 28, trayH = slotSize * 2 + 16;
+
+    UI.text('暂存卡槽 · 已放 ' + state.slot.length + '/' + slotCapacity(), trayX + 4, trayY - 12, { size: 10.5, weight: 800, color: '#8b6a4f' });
+
+    var cap = slotCapacity();
+    var left = cap - state.slot.length;
+    var warn = left <= 0 ? '卡槽已满' : (left === 1 ? '只剩 1 格！' : (left === 2 ? '只剩 2 格' : ''));
+    if (warn) UI.text(warn, W - 18, trayY - 12, { size: 10.5, weight: 800, align: 'right', color: left <= 1 ? '#e04b3a' : '#f0a020' });
+
+    UI.fillRoundRect(trayX, trayY, trayW, trayH, 14, 'rgba(255,255,255,0.66)');
+    UI.strokeRoundRect(trayX + 0.5, trayY + 0.5, trayW - 1, trayH - 1, 14, 'rgba(200,172,148,0.75)', 1.5);
+
+    var firstLocked = SLOT_FREE + state.slotUnlockedCount;
+    for (var si = 0; si < SLOT_TOTAL; si++) {
+      var col = si % 5, row = Math.floor(si / 5);
+      var sx = trayX + 6 + col * (slotSize + 4);
+      var sy = trayY + 6 + row * (slotSize + 4);
+      var isAd = si >= SLOT_FREE;
+      var locked = isAd && si >= firstLocked;
+
+      UI.fillRoundRect(sx, sy, slotSize, slotSize, 9, 'rgba(255,255,255,0.35)');
+      UI.roundRectPath(ctx, sx + 0.5, sy + 0.5, slotSize - 1, slotSize - 1, 9);
+      ctx.setLineDash([4, 3]); ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(205,178,152,0.95)'; ctx.stroke(); ctx.setLineDash([]);
+
+      if (locked) {
+        UI.text(si === firstLocked ? '看广告' : '🔒', sx + slotSize / 2, sy + slotSize / 2,
+          { size: si === firstLocked ? 10 : 14, align: 'center', color: '#b06a18', weight: 800 });
+        if (active && si === firstLocked) UI.hit('slot-ad', sx, sy, slotSize, slotSize, function () { toast('卡槽广告：下一阶段接入'); });
+        continue;
+      }
+
+      var entry = state.slot[si];
+      if (entry) {
+        var pp = tileColor(entry.type);
+        UI.fillRoundRect(sx + 2, sy + 2, slotSize - 4, slotSize - 4, 8, pp.color);
+        UI.text(pp.icon, sx + slotSize / 2, sy + slotSize / 2 + 1, { size: Math.max(10, slotSize * 0.5), align: 'center' });
+      }
+    }
+
+    // 道具行
+    var props = [
+      ['undo', '↩️', '撤销'], ['remove', '📤', '移出'], ['shuffle', '🔀', '洗牌'], ['hint', '💡', '提示']
+    ];
+    var gap = 8, pw = (W - 28 - 3 * gap) / 4, ph = 46;
+    var py = trayY + trayH + 6;
+    for (var pi = 0; pi < props.length; pi++) {
+      var kind = props[pi][0], ico = props[pi][1], lbl = props[pi][2];
+      var bx = 14 + pi * (pw + gap);
+      UI.fillRoundRect(bx, py, pw, ph, 11, 'rgba(255,255,255,0.82)');
+      UI.strokeRoundRect(bx + .5, py + .5, pw - 1, ph - 1, 11, 'rgba(205,178,152,0.9)', 1.3);
+      UI.text(ico, bx + pw / 2, py + 15, { size: 16, align: 'center' });
+      UI.text(lbl, bx + pw / 2, py + 33, { size: 10.5, align: 'center', color: '#6b4a36' });
+      // 次数角标
+      UI.fillRoundRect(bx + pw - 18, py - 5, 20, 14, 7, '#ff7d4d');
+      UI.text(String(state.props[kind]), bx + pw - 8, py + 2, { size: 9, weight: 800, align: 'center', color: '#fff' });
+      if (active) {
+        (function (kind) {
+          UI.hit('prop-' + kind, bx, py, pw, ph, function () { toast('道具效果：下一阶段接入'); });
+        })(kind);
+      }
+    }
+  }
+
+  /* ==================== 弹窗 ==================== */
+
+  function drawOverlay() {
+    var ctx = UI.ctx;
+    ctx.save();
+    ctx.fillStyle = 'rgba(25,16,8,0.55)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    var dw = Math.min(W - 48, 330);
+    var dh = overlay.kind === 'win' ? 360 : 300;
+    var dx = (W - dw) / 2, dy = (H - dh) / 2 - 20;
+    UI.fillRoundRect(dx, dy, dw, dh, 22, '#fffaf2');
+    UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 22, '#ecd9c0', 1.5);
+
+    if (overlay.kind === 'win') {
+      UI.text('🎉', W / 2, dy + 42, { size: 40, align: 'center' });
+      UI.text('收拾干净！', W / 2, dy + 86, { size: 22, weight: 900, align: 'center', color: '#47311f' });
+      // 星星
+      var starStr = '';
+      for (var i = 1; i <= 3; i++) starStr += (i <= overlay.stars ? '★' : '☆');
+      UI.text(starStr, W / 2, dy + 122, { size: 30, align: 'center', color: '#e8a33c' });
+
+      // 数据行
+      var cols = [['用时(秒) ' + overlay.secs], ['最高连消 ' + (overlay.maxCombo >= 2 ? '×' + overlay.maxCombo : '—')], ['金币 +' + overlay.reward]];
+      var cw = dw / 3;
+      for (var ci = 0; ci < 3; ci++) {
+        UI.text(cols[ci], dx + cw * ci + cw / 2, dy + 168, { size: 11.5, align: 'center', color: '#8b7159' });
+      }
+      if (overlay.isNewBest) UI.text('刷新了本关最好成绩', W / 2, dy + 194, { size: 11, weight: 700, align: 'center', color: '#4aa96c' });
+
+      if (!overlay.isLast) {
+        UI.button('ov-next', dx + 24, dy + 222, dw - 48, 46, '下一关 · 第 ' + overlay.nextLevel + ' 关', function () {
+          startLevel(overlay.nextLevel);
+        }, { fill: UI.linearGradient(0, dy + 222, 0, dy + 268, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 16, weight: 800 });
+      } else {
+        UI.button('ov-map', dx + 24, dy + 222, dw - 48, 46, '回到关卡地图', function () { go('map'); },
+          { fill: UI.linearGradient(0, dy + 222, 0, dy + 268, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 16, weight: 800 });
+      }
+      UI.button('ov-win-map', dx + 24, dy + 284, dw - 48, 40, '返回地图', function () { go('map'); },
+        { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
+    } else {
+      UI.text(overlay.isTimeout ? '⏱️' : '😵', W / 2, dy + 44, { size: 42, align: 'center' });
+      UI.text(overlay.isTimeout ? '时间到了' : '卡槽满了', W / 2, dy + 90, { size: 22, weight: 900, align: 'center', color: '#47311f' });
+      UI.text(overlay.isTimeout ? ('还剩 ' + overlay.remain + ' 件没收拾') : ('还剩 ' + overlay.remain + ' 件没收拾，差一点点。'),
+        W / 2, dy + 124, { size: 13, align: 'center', color: '#8b7159' });
+      UI.button('ov-retry', dx + 24, dy + 156, dw - 48, 46, '再来一次', function () { startLevel(state.level); },
+        { fill: UI.linearGradient(0, dy + 156, 0, dy + 202, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 16, weight: 800 });
+      UI.button('ov-map', dx + 24, dy + 214, dw - 48, 42, '返回地图', function () { go('map'); },
+        { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
+    }
+  }
+
+  /* ==================== 主循环 ==================== */
+
+  function drawToast() {
+    if (!toastMsg || Date.now() > toastUntil) return;
+    var tw = Math.min(W - 40, 40 + toastMsg.length * 14);
+    var tx = (W - tw) / 2, ty = H - 90;
+    UI.fillRoundRect(tx, ty, tw, 30, 12, 'rgba(40,28,18,0.82)');
+    UI.text(toastMsg, W / 2, ty + 15, { size: 12, align: 'center', color: '#fff' });
+  }
+
+  function drawAll() {
+    UI.beginFrame();
+    if (screen === 'home') drawHome();
+    else if (screen === 'map') drawMap();
+    else if (screen === 'game') drawGame(!overlay);
+    if (overlay) drawOverlay();
+    drawToast();
+    UI.endFrame();
+  }
+
+  function loop() {
+    UI.updateTweens(Date.now());
+    tickTimer();
+    drawAll();
+    Platform.frame(loop);
+  }
+
+  function start() {
+    env = Platform.env;
+    W = env.w; H = env.h; U = W / 390;
+    BOARD_W = W - 6;
+    BOARD_Y = HEAD_H + HUD_H + 4;
+    BOARD_H = H - BOARD_Y - BOTTOM_H;
+    Store.load();
+    loop();
+  }
+
+  var App = {
+    start: start,
+    go: go,
+    startLevel: startLevel,
+    onTileClick: onTileClick,
+    state: state,
+    get screen() { return screen; },
+    get overlay() { return overlay; },
+    addTime: addTime,
+    slotCapacity: slotCapacity,
+    isItemFree: isItemFree
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = App;
+  else global.MiniGameApp = App;
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof GameGlobal !== 'undefined' ? GameGlobal : this));

@@ -12,6 +12,9 @@ minigame/                     ← 上传给抖音开发者工具的就是这个�
 ├── project.config.json       工程配置，appid 是占位符，拿到真实 AppID 后替换
 └── src/
     ├── platform.js           tt 平台适配层（canvas / 触摸 / 存储 / 图片 / 音频 / 生命周期）
+    ├── ui.js                 Canvas UI 工具层（圆角/文字/热区/按钮/补间）
+    ├── store.js              本地存档（tt.setStorageSync）
+    ├── app.js                主程序：首页 / 地图 / 游戏 + 计时 + 三消逻辑
     └── core/                 ← 从 js/ 原样同步的纯逻辑（勿手改，跑同步脚本）
         ├── engine.js
         ├── levels.js
@@ -24,7 +27,7 @@ minigame/                     ← 上传给抖音开发者工具的就是这个�
 tools/minigame-dev/dev.html    Chrome 预览页（tt-shim 假装有 tt）
 tools/minigame-dev/tt-shim.js  浏览器用的 tt shim
 tools/sync-minigame-core.js    把 js/engine.js 等同步到 minigame/src/core/
-tools/audit-minigame.js        第 1 阶段自动验收（无头 Chrome 跑 dev.html）
+tools/audit-minigame.js        自动验收（无头 Chrome 跑 dev.html，覆盖 首页→地图→游戏→通关）
 ```
 
 ## 怎么看效果 / 怎么验证
@@ -33,7 +36,7 @@ tools/audit-minigame.js        第 1 阶段自动验收（无头 Chrome 跑 dev.
 # 1) 起本地服务器
 node tools/serve.js 8000
 # 2) 浏览器打开：http://127.0.0.1:8000/tools/minigame-dev/dev.html
-# 3) 自动验收（会截图到 preview/minigame-phase1.png）
+# 3) 自动验收（截图在 preview/minigame-phase3-*.png）
 node tools/audit-minigame.js
 ```
 
@@ -48,7 +51,7 @@ node tools/audit-minigame.js
 - [x] **第 1 阶段**：`minigame/` 骨架（game.json / game.js / project.config.json）+ 平台适配层
       `platform.js` + 核心三件套原样接入 + 浏览器 tt-shim 预览壳 + 自动验收
 - [x] 第 2 阶段：Canvas UI 工具（ui.js：圆角矩形 / 文字自动换行 / 热区 / tween / Canvas 按钮）
-- [ ] 第 3 阶段：首页 / 地图 / 游戏 三个主界面（卡片、卡槽、HUD、计时）
+- [x] 第 3 阶段：首页 / 地图 / 游戏 三个主界面（卡片、卡槽、HUD、计时、点击三消、胜负弹窗）
 - [ ] 第 4 阶段：弹窗、道具、飞入/消除动画、结算、3D 房间拖拽
 - [ ] 第 5 阶段：音效 mp3、场景 PNG、emoji 图标替换、安全区适配
 - [ ] 第 6 阶段：抖音开发者工具 + 真机自测、删调试入口
