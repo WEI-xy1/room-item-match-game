@@ -60,7 +60,8 @@
       getState: function () { return App.state; },
       isItemFree: function (id) { return App.isItemFree(id); },
       onTileClick: function (id) { App.onTileClick(id); },
-      getLayout: function () { return App.state.layout; }
+      getLayout: function () { return App.state.layout; },
+      getTermsScroll: function () { return App.getTermsScroll(); }
     };
   }
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof GameGlobal !== 'undefined' ? GameGlobal : this));

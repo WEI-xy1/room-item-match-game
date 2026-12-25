@@ -27,6 +27,14 @@ const log = (ok, name, detail) => {
   console.log(`[${ok ? 'PASS' : 'FAIL'}] ${name}${detail ? '  — ' + detail : ''}`);
 };
 
+async function tap(c, x, y) {
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+  await sleep(60);
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  await sleep(280);
+}
+
 class CDP {
   constructor(u) {
     this.ws = new WebSocket(u);
@@ -120,6 +128,52 @@ async function shot(c, name) {
     return { v, after: P.storage.get('__mg_test') };
   })()`);
   log(st0 && st0.v && st0.v.a === 1 && st0.after === null, 'Platform.storage 存取往返正常');
+
+  /* ---------- 第 4 阶段(下)：设置 / 关于 / 用户协议 弹窗 ---------- */
+  await tap(c, 356, 30);   // 首页右上角齿轮
+  let ov1 = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ov1 && ov1.kind === 'settings', '首页齿轮 → 设置弹窗', ov1 && ov1.kind);
+  await shot(c, 'minigame-phase4-settings.png');
+
+  const snd0 = await c.ev('Store.state.sound');
+  await tap(c, 315, 259);  // 音效开关
+  const snd1 = await c.ev('Store.state.sound');
+  log(snd0 !== snd1, '设置里「音效」开关可切换', snd0 + ' → ' + snd1);
+
+  await tap(c, 195, 348);  // 关于本游戏
+  ov1 = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ov1 && ov1.kind === 'about', '设置 → 关于本游戏', ov1 && ov1.kind);
+  await shot(c, 'minigame-phase4-about.png');
+
+  await tap(c, 195, 575);  // 查看用户协议
+  ov1 = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ov1 && ov1.kind === 'terms', '关于 → 用户协议', ov1 && ov1.kind);
+  await shot(c, 'minigame-phase4-terms.png');
+
+  // 用户协议正文较长 → 必须能滚动。从文本区中间往上拖
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 195, y: 500 });
+  await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 195, y: 500, button: 'left', clickCount: 1 });
+  await sleep(50);
+  for (let yy = 480; yy >= 300; yy -= 20) {
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 195, y: yy, button: 'left', buttons: 1 });
+    await sleep(15);
+  }
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 195, y: 300, button: 'left', clickCount: 1 });
+  await sleep(200);
+  const tScroll = await c.ev('window.__MINIGAME__.getTermsScroll()');
+  log(tScroll > 0, '用户协议可上下拖动滚动', 'scrollTop=' + tScroll);
+  await shot(c, 'minigame-phase4-terms-scrolled.png');
+
+  await tap(c, 195, 759);  // 返回 → 关于
+  ov1 = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ov1 && ov1.kind === 'about', '协议「返回」→ 关于', ov1 && ov1.kind);
+  await tap(c, 195, 622);  // 返回设置
+  ov1 = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ov1 && ov1.kind === 'settings', '关于「返回设置」→ 设置', ov1 && ov1.kind);
+  await tap(c, 195, 538);  // 关闭
+  const ovAfterClose = await c.ev('window.__MINIGAME__.getOverlay()');
+  const scrAfterClose = await c.ev('window.__MINIGAME__.getScreen()');
+  log(!ovAfterClose && scrAfterClose === 'home', '关闭设置回到首页', 'screen=' + scrAfterClose);
 
   /* ---------- 首页 → 点「开始收拾」→ 地图 ---------- */
   const homeBtn = await c.ev(`(() => {

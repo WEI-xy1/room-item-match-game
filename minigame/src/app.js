@@ -40,6 +40,35 @@
   var SLOT_TOTAL = Levels.SLOT_TOTAL;    // 9
   var COIN_PER_STAR = 12;
 
+  /* 用户协议正文（与 H5 版 showTerms 一字不差） */
+  var TERMS_BLOCKS = [
+    { t: 'note', s: '最近更新：2026 年 11 月' },
+    { t: 'h', s: '1. 协议的接受' },
+    { t: 'p', s: '本协议是您与本游戏之间关于使用「房间物品碰碰碰」（以下简称"本游戏"）所订立的协议。您开始游玩、点击同意或继续使用本游戏，即视为已阅读并同意本协议全部内容。' },
+    { t: 'h', s: '2. 游戏服务' },
+    { t: 'p', s: '本游戏为单机休闲游戏，无需注册账号，不收集您的个人身份信息。游戏进度、星级、金币等数据仅保存在您的设备本地，卸载或清除浏览器数据后将无法恢复。' },
+    { t: 'h', s: '3. 虚拟物品与广告' },
+    { t: 'p', s: '游戏内的金币、道具、卡槽解锁等均为游戏内虚拟内容，不具有现实货币价值。本游戏通过激励视频广告提供部分增益（如卡槽扩容、道具补充）。广告均为用户主动选择观看，不设置强制观看或诱导点击。' },
+    { t: 'h', s: '4. AI 辅助生成内容说明' },
+    { t: 'p', s: '4.1 本游戏的部分美术素材（包括房间场景插画、图标等）由人工智能技术辅助生成，并已由人工进行筛选、审核与修改，确保内容健康、无侵权、符合相关法律法规要求。' },
+    { t: 'p', s: '4.2 依据《互联网信息服务深度合成管理规定》《生成式人工智能服务管理暂行办法》等规定，本游戏对所涉及的 AI 辅助生成内容作出明确标识，您可在游戏内「设置 — 关于本游戏」页面查看相关说明。' },
+    { t: 'p', s: '4.3 本游戏不使用 AI 技术生成或合成任何真实人物的肖像、声音或身份信息，不涉及深度合成人物形象。' },
+    { t: 'p', s: '4.4 游戏的核心玩法逻辑、关卡生成算法、数值难度体系均为人工设计与实现，AI 仅辅助部分视觉素材的生产。' },
+    { t: 'p', s: '4.5 如您认为游戏内任何内容侵犯了您的合法权益，可通过下方联系方式反馈，我们将在核实后及时处理。' },
+    { t: 'h', s: '5. 用户行为规范' },
+    { t: 'p', s: '您承诺不利用本游戏从事任何违法违规活动，不通过技术手段破解、篡改游戏数据，不以任何方式干扰游戏正常运行。' },
+    { t: 'h', s: '6. 知识产权' },
+    { t: 'p', s: '本游戏的程序代码、玩法设计、关卡结构、界面设计及美术素材的知识产权归开发者所有。未经书面许可，不得复制、传播、反编译或用于商业用途。' },
+    { t: 'h', s: '7. 免责声明' },
+    { t: 'p', s: '本游戏按"现状"提供。因设备故障、系统升级、浏览器限制等不可抗力导致的进度丢失或服务中断，我们不承担赔偿责任，但会尽力提供技术支持。' },
+    { t: 'h', s: '8. 未成年人保护' },
+    { t: 'p', s: '未成年人应在监护人指导下使用本游戏，合理安排游戏时间。本游戏不含内购，不诱导消费。' },
+    { t: 'h', s: '9. 协议变更' },
+    { t: 'p', s: '我们可能根据法律法规或业务调整更新本协议，更新后将在游戏内公示。继续使用即视为接受变更后的协议。' },
+    { t: 'h', s: '10. 联系方式' },
+    { t: 'p', s: '如对本协议有任何疑问，或需反馈内容问题，请通过游戏发布平台的反馈渠道联系我们。' }
+  ];
+
   var HEAD_H = 52, HUD_H = 52, BOTTOM_H = 237;
   var BOARD_X = 3, BOARD_W = 384;
   var BOARD_Y = 108;                     // HEAD_H + HUD_H + 4
@@ -513,7 +542,7 @@
 
     // 设置按钮（占位）
     UI.text('⚙️', W - 32, 32 + env.safeTop, { size: 22, align: 'center' });
-    UI.hit('home-settings', W - 56, 8 + env.safeTop, 44, 44, function () { toast('设置将在下一阶段接入'); });
+    UI.hit('home-settings', W - 56, 8 + env.safeTop, 44, 44, function () { openSettings(); });
 
     // ---- 适龄提示 + 健康游戏忠告（合规项，首页显著位置） ----
     var base = H - 158 * U;
@@ -806,10 +835,32 @@
 
   /* ==================== 弹窗 ==================== */
 
-  function openTutorial() {
-    overlay = { kind: 'tutorial' };
-    if (screen === 'game' && !state.over) pauseTimer();
+  /* ---------------- 弹窗体系 ---------------- */
+
+  var overlayPaused = false;
+  var termsScroll = 0;
+  var termsDrag = null;
+
+  /**
+   * 打开一个弹窗。在游戏进行中打开弹窗会暂停倒计时（避免白扣时间），
+   * 关闭时由 closeDialog 恢复。
+   */
+  function openDialog(o) {
+    if (overlay) { overlay = o; return; }   // 弹窗内跳转（设置→关于→协议）：只换内容，不动计时
+    overlay = o;
+    if (screen === 'game' && !state.over && !timePaused) { pauseTimer(); overlayPaused = true; }
+    else overlayPaused = false;
   }
+
+  function closeDialog() {
+    overlay = null;
+    if (overlayPaused) { overlayPaused = false; resumeTimer(); }
+  }
+
+  function openTutorial() { openDialog({ kind: 'tutorial' }); }
+  function openSettings() { openDialog({ kind: 'settings' }); }
+  function openAbout() { openDialog({ kind: 'about' }); }
+  function openTerms(returnTo) { termsScroll = 0; openDialog({ kind: 'terms', termsReturn: returnTo || 'settings' }); }
 
   /** 教程弹窗（首页「怎么玩」与第 1 关开局自动弹共用） */
   function drawTutorialDialog() {
@@ -834,18 +885,193 @@
       dx + 24, dy + 108, dw - 48, { size: 13, lineHeight: 26, color: '#5a4636' }
     );
     UI.button('tutorial-ok', dx + 24, dy + 262, dw - 48, 46, '开始吧', function () {
-      overlay = null;
+      closeDialog();
       Store.state.tutorialDone = true;
       Store.save();
-      resumeTimer();
     }, {
       fill: UI.linearGradient(0, dy + 262, 0, dy + 308, [[0, '#ffab7d'], [1, '#ff7d4d']]),
       color: '#fff', size: 16, weight: 800
     });
   }
 
+  /** 小开关（设置用）：胶囊 + 圆钮 at (cx, cy) */
+  function drawSwitch(cx, cy, on) {
+    var ctx = UI.ctx;
+    UI.fillRoundRect(cx - 23, cy - 13, 46, 26, 13, on ? '#4aa96c' : '#cfc2b3');
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(on ? cx + 10 : cx - 10, cy, 10, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSettingsDialog() {
+    var ctx = UI.ctx;
+    ctx.save(); ctx.fillStyle = 'rgba(25,16,8,0.55)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+
+    var dw = Math.min(W - 48, 330), dh = 470;
+    var dx = (W - dw) / 2, dy = (H - dh) / 2 - 10;
+    UI.fillRoundRect(dx, dy, dw, dh, 22, '#fffaf2');
+    UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 22, '#ecd9c0', 1.5);
+    UI.text('设置', W / 2, dy + 34, { size: 20, weight: 900, align: 'center', color: '#47311f' });
+
+    var s = Store.state;
+    var y1 = dy + 82, y2 = dy + 124;
+    UI.text('音效', dx + 28, y1, { size: 15, color: '#47311f' });
+    drawSwitch(dx + dw - 46, y1, s.sound);
+    UI.hit('set-sound', dx + dw - 84, y1 - 22, 78, 44, function () { Store.state.sound = !Store.state.sound; Store.save(); });
+
+    UI.text('震动反馈', dx + 28, y2, { size: 15, color: '#47311f' });
+    drawSwitch(dx + dw - 46, y2, s.haptic);
+    UI.hit('set-haptic', dx + dw - 84, y2 - 22, 78, 44, function () { Store.state.haptic = !Store.state.haptic; Store.save(); });
+
+    // 合规入口
+    UI.fillRoundRect(dx + 20, dy + 150, dw - 40, 86, 12, '#fff3e3');
+    UI.strokeRoundRect(dx + 20, dy + 150, dw - 40, 86, 12, '#ecd9c0', 1.2);
+    UI.text('ℹ️ 关于本游戏', dx + 34, dy + 178, { size: 13.5, color: '#47311f' });
+    UI.text('›', dx + dw - 34, dy + 178, { size: 18, color: '#b09a86', align: 'right' });
+    UI.text('📄 用户协议', dx + 34, dy + 212, { size: 13.5, color: '#47311f' });
+    UI.text('›', dx + dw - 34, dy + 212, { size: 18, color: '#b09a86', align: 'right' });
+    UI.hit('set-about', dx + 20, dy + 150, dw - 40, 43, function () { openAbout(); });
+    UI.hit('set-terms', dx + 20, dy + 193, dw - 40, 43, function () { openTerms('settings'); });
+
+    UI.paragraph('本游戏部分美术素材由 AI 辅助生成，已做人工审核与修改。',
+      dx + 24, dy + 244, dw - 48, { size: 10.5, lineHeight: 16, color: '#8b7159' });
+
+    UI.button('set-reset', dx + 24, dy + 286, dw - 48, 42, '清空进度', function () { openDialog({ kind: 'resetConfirm' }); },
+      { fill: 'rgba(255,255,255,0.85)', color: '#c94d3f', border: '#e8c9bd', size: 14, weight: 700 });
+    UI.button('set-close', dx + 24, dy + 338, dw - 48, 46, '关闭', function () { closeDialog(); },
+      { fill: UI.linearGradient(0, dy + 338, 0, dy + 384, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 16, weight: 800 });
+  }
+
+  function drawAboutDialog() {
+    var ctx = UI.ctx;
+    ctx.save(); ctx.fillStyle = 'rgba(25,16,8,0.55)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+
+    var dw = Math.min(W - 48, 330), dh = 500;
+    var dx = (W - dw) / 2, dy = (H - dh) / 2 - 10;
+    UI.fillRoundRect(dx, dy, dw, dh, 22, '#fffaf2');
+    UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 22, '#ecd9c0', 1.5);
+
+    UI.text('🧺', W / 2, dy + 46, { size: 38, align: 'center' });
+    UI.text('房间物品碰碰碰', W / 2, dy + 92, { size: 20, weight: 900, align: 'center', color: '#47311f' });
+    UI.text('版本 1.0.0', W / 2, dy + 118, { size: 11.5, align: 'center', color: '#8b7159' });
+
+    var rows = [
+      ['游戏类型', '堆叠三消 / 休闲益智'],
+      ['关卡数量', '30 关 · 10 个房间'],
+      ['数据存储', '仅保存在本机，不联网']
+    ];
+    for (var i = 0; i < rows.length; i++) {
+      var ry = dy + 146 + i * 24;
+      UI.text(rows[i][0], dx + 30, ry, { size: 12.5, color: '#8b7159' });
+      UI.text(rows[i][1], dx + dw - 30, ry, { size: 12.5, color: '#47311f', align: 'right', weight: 700 });
+    }
+
+    UI.fillRoundRect(dx + 20, dy + 216, dw - 40, 164, 12, '#fff3e3');
+    UI.strokeRoundRect(dx + 20, dy + 216, dw - 40, 164, 12, '#ecd9c0', 1.2);
+    UI.text('🤖 AI 素材标识', dx + 32, dy + 240, { size: 13, weight: 800, color: '#47311f' });
+    UI.paragraph('本游戏部分美术素材由 AI 辅助生成，已做人工审核与修改。',
+      dx + 32, dy + 256, dw - 64, { size: 12, lineHeight: 18, color: '#5a4636' });
+    UI.paragraph('所有 AI 辅助素材均经人工筛选、调整与二次绘制，不包含第三方受版权保护的内容。',
+      dx + 32, dy + 300, dw - 64, { size: 10.5, lineHeight: 16, color: '#8b7159' });
+
+    UI.button('about-terms', dx + 24, dy + 392, dw - 48, 42, '查看用户协议', function () { openTerms('about'); },
+      { fill: UI.linearGradient(0, dy + 392, 0, dy + 434, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 14, weight: 800 });
+    UI.button('about-back', dx + 24, dy + 440, dw - 48, 40, '返回设置', function () { openSettings(); },
+      { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
+  }
+
+  function drawResetConfirm() {
+    var ctx = UI.ctx;
+    ctx.save(); ctx.fillStyle = 'rgba(25,16,8,0.55)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+
+    var dw = Math.min(W - 64, 300), dh = 210;
+    var dx = (W - dw) / 2, dy = (H - dh) / 2;
+    UI.fillRoundRect(dx, dy, dw, dh, 20, '#fffaf2');
+    UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 20, '#ecd9c0', 1.5);
+    UI.text('清空进度？', W / 2, dy + 40, { size: 18, weight: 900, align: 'center', color: '#47311f' });
+    UI.text('所有关卡、星星、金币都会清零', W / 2, dy + 70, { size: 12, align: 'center', color: '#8b7159' });
+    UI.button('reset-no', dx + 18, dy + 108, (dw - 46) / 2, 44, '取消', function () { openSettings(); },
+      { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
+    UI.button('reset-yes', dx + 18 + (dw - 46) / 2 + 10, dy + 108, (dw - 46) / 2, 44, '确认清空', function () {
+      Store.reset();
+      closeDialog();
+      go('home');
+      toast('进度已清空');
+    }, { fill: '#e04b3a', color: '#fff', size: 14, weight: 800 });
+  }
+
+  function drawTermsDialog() {
+    var ctx = UI.ctx;
+    ctx.save(); ctx.fillStyle = 'rgba(25,16,8,0.55)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+
+    var dx = 16, dy = 44, dw = W - 32, dh = H - 88;
+    UI.fillRoundRect(dx, dy, dw, dh, 20, '#fffaf2');
+    UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 20, '#ecd9c0', 1.5);
+    UI.text('用户协议', W / 2, dy + 30, { size: 19, weight: 900, align: 'center', color: '#47311f' });
+
+    var bodyX = dx + 18, bodyW = dw - 36;
+    var viewY = dy + 58, viewH = dh - 58 - 96;
+    var sizeP = 12, lhP = 20, lhH = 24;
+
+    function bh(b) {
+      if (b.t === 'h') return lhH + 2;
+      if (b.t === 'note') return 20;
+      return UI.paragraphHeight(b.s, bodyW, { size: sizeP, lineHeight: lhP }) + 6;
+    }
+    var total = 0;
+    for (var i = 0; i < TERMS_BLOCKS.length; i++) total += bh(TERMS_BLOCKS[i]);
+    var maxScroll = Math.max(0, total - viewH);
+    termsScroll = clamp(termsScroll, 0, maxScroll);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(dx + 6, viewY, dw - 12, viewH);
+    ctx.clip();
+    var yy = viewY - termsScroll;
+    for (var k = 0; k < TERMS_BLOCKS.length; k++) {
+      var b = TERMS_BLOCKS[k];
+      if (b.t === 'h') {
+        UI.text(b.s, bodyX, yy + lhH / 2, { size: 14, weight: 800, color: '#47311f' });
+        yy += lhH + 2;
+      } else if (b.t === 'note') {
+        UI.text(b.s, bodyX, yy + 10, { size: 11, color: '#a08d79' });
+        yy += 20;
+      } else {
+        var hh = UI.paragraph(b.s, bodyX, yy, bodyW, { size: sizeP, lineHeight: lhP, color: '#5a4636' });
+        yy += hh + 6;
+      }
+    }
+    ctx.restore();
+
+    if (maxScroll > 0) {
+      UI.text('上下拖动查看全文', W / 2, viewY + viewH + 12,
+        { size: 10.5, align: 'center', color: '#a99a88' });
+    }
+
+    UI.hit('terms-scroll', dx + 6, viewY, dw - 12, viewH, null, {
+      onDown: function (x, y) { termsDrag = { y0: y, scroll0: termsScroll, max: maxScroll }; },
+      onMove: function (x, y) {
+        if (termsDrag) termsScroll = clamp(termsDrag.scroll0 - (y - termsDrag.y0), 0, termsDrag.max);
+      },
+      onUp: function () { termsDrag = null; },
+      onCancel: function () { termsDrag = null; }
+    });
+
+    UI.button('terms-back', dx + 20, dy + dh - 62, dw - 40, 42, '返回', function () {
+      if (overlay && overlay.termsReturn === 'about') openAbout();
+      else openSettings();
+    }, { fill: UI.linearGradient(0, dy + dh - 62, 0, dy + dh - 20, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 15, weight: 800 });
+  }
+
   function drawOverlay() {
     if (overlay.kind === 'tutorial') { drawTutorialDialog(); return; }
+    if (overlay.kind === 'settings') { drawSettingsDialog(); return; }
+    if (overlay.kind === 'about') { drawAboutDialog(); return; }
+    if (overlay.kind === 'terms') { drawTermsDialog(); return; }
+    if (overlay.kind === 'resetConfirm') { drawResetConfirm(); return; }
 
     var ctx = UI.ctx;
     ctx.save();
@@ -950,7 +1176,8 @@
     get overlay() { return overlay; },
     addTime: addTime,
     slotCapacity: slotCapacity,
-    isItemFree: isItemFree
+    isItemFree: isItemFree,
+    getTermsScroll: function () { return termsScroll; }
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = App;
