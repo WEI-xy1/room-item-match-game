@@ -50,6 +50,9 @@
   var toastMsg = '', toastUntil = 0;
   var timeDeadline = 0, timePaused = false;
   var lastTimeShown = -1;
+  var fx = [];             // 飞入卡槽 / 消除火花 等动画
+  var hintUntil = 0;       // 提示高亮到期时间
+  var pendingTutorial = 0; // 开局后延迟弹教程的时间戳
 
   var state = {
     level: 1, h: 0.4, board: null, cfg: null,
@@ -194,6 +197,9 @@
     timePaused = false;
     timeDeadline = Date.now() + state.timeLeft * 1000;
     lastTimeShown = state.timeLeft;
+    fx.length = 0;
+    hintUntil = 0;
+    pendingTutorial = (level === 1 && !Store.state.tutorialDone) ? Date.now() + 700 : 0;
     screen = 'game';
   }
 
@@ -231,6 +237,19 @@
     item.alive = false;
     state.freeCount--;
     state.slot.push({ id: id, type: item.type });
+
+    // 飞入卡槽的幽灵卡片（Canvas 版补间动画）
+    var L = state.layout;
+    if (L) {
+      var tc = slotCenter(state.slot.length - 1);
+      if (tc) {
+        spawnFly(
+          BOARD_X + L.ox + item.x * L.cell + L.size / 2,
+          BOARD_Y + L.oy + item.y * L.cell + L.size / 2, L.size,
+          tc.x, tc.y, tc.size, tileColor(item.type)
+        );
+      }
+    }
     resolveSlot();
   }
 
@@ -251,6 +270,10 @@
     var removeIdx = idxs.slice(0, 3);
     state.combo++;
     if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+    removeIdx.forEach(function (i) {
+      var sc = slotCenter(i);
+      if (sc) spawnBurst(sc.x, sc.y, tileColor(tripleType));
+    });
     var set = {};
     removeIdx.forEach(function (i) { set[i] = true; });
     state.slot = state.slot.filter(function (_, i) { return !set[i]; });
@@ -266,6 +289,100 @@
     if (remain === 0 && state.slot.length === 0) { winLevel(); return; }
     if (state.slot.length >= cap) { loseLevel('卡槽满了', 'slot'); return; }
     if (remain === 0 && state.slot.length > 0) loseLevel('没有可拿的物品了', 'slot');
+  }
+
+  /* ---------------- 道具（与 H5 同一套逻辑） ---------------- */
+
+  function consume(kind) { state.props[kind] = Math.max(0, state.props[kind] - 1); }
+
+  function useProp(kind) {
+    if (state.busy || state.over || overlay) return;
+    if (state.props[kind] <= 0) { toast('道具用完了（看广告补充：下一阶段接入）'); return; }
+    if (kind === 'undo') return doUndo();
+    if (kind === 'remove') return doRemove();
+    if (kind === 'shuffle') return doShuffle();
+    if (kind === 'hint') return doHint();
+  }
+
+  function doUndo() {
+    if (!state.history.length) { toast('没有可撤销的操作'); return; }
+    consume('undo');
+    var snap = state.history.pop();
+    for (var i = 0; i < state.items.length; i++) state.items[i].alive = snap.alive[i];
+    state.slot = snap.slot;
+    state.freeCount = snap.freeCount;
+    state.combo = 0;
+    state.hintId = -1;
+    toast('退回上一步');
+  }
+
+  function doRemove() {
+    if (!state.slot.length) { toast('卡槽是空的'); return; }
+    consume('remove');
+    pushHistory();
+    var n = Math.min(3, state.slot.length);
+    for (var k = 0; k < n; k++) {
+      var entry = state.slot.pop();
+      var item = state.items[entry.id];
+      if (item) item.alive = true;
+    }
+    state.freeCount += n;
+    state.combo = 0;
+    state.hintId = -1;
+    toast('取回 ' + n + ' 件物品');
+  }
+
+  function doShuffle() {
+    var aliveMask = new Uint8Array(state.items.length);
+    var aliveCount = 0;
+    for (var i = 0; i < state.items.length; i++) {
+      if (state.items[i].alive) { aliveMask[i] = 1; aliveCount++; }
+    }
+    if (aliveCount < 3) { toast('没有可洗的物品'); return; }
+    var newTypes = Engine.regenerateTypesStable(state.board, aliveMask, state.cfg.types, Math.random);
+    if (!newTypes) { toast('这次洗不动，再试一次'); return; }
+    consume('shuffle');
+    pushHistory();
+    for (var j = 0; j < state.items.length; j++) {
+      if (newTypes[j] >= 0) state.items[j].type = newTypes[j];
+    }
+    state.combo = 0;
+    state.hintId = -1;
+    toast('已重新摆放');
+    checkGameState();
+  }
+
+  function doHint() {
+    var aliveIds = [];
+    for (var i = 0; i < state.items.length; i++) {
+      if (state.items[i].alive && isItemFree(i)) aliveIds.push(i);
+    }
+    if (!aliveIds.length) { toast('没有可点的物品了'); return; }
+    consume('hint');
+
+    var cap = slotCapacity();
+    var counts = {};
+    for (var s = 0; s < state.slot.length; s++) {
+      var tt = state.slot[s].type;
+      counts[tt] = (counts[tt] || 0) + 1;
+    }
+    var pick = -1, bestScore = -Infinity;
+    for (var k = 0; k < aliveIds.length; k++) {
+      var id = aliveIds[k];
+      var t = state.items[id].type;
+      var c = counts[t] || 0;
+      var score = c * 100;
+      if (c === 0 && state.slot.length >= cap - 1) score -= 500;
+      var downs = state.board.covers[id] || [];
+      for (var d = 0; d < downs.length; d++) {
+        var dn = state.items[downs[d]];
+        if (dn.alive && (counts[dn.type] || 0) > 0) score += 10;
+      }
+      if (score > bestScore) { bestScore = score; pick = id; }
+    }
+    state.hintId = pick;
+    hintUntil = Date.now() + 2400;
+    toast('试试高亮的这件');
   }
 
   /* ---------------- 胜负 ---------------- */
@@ -308,7 +425,7 @@
   /* ---------------- 计时 ---------------- */
 
   function tickTimer() {
-    if (screen !== 'game' || state.over || overlay) return;
+    if (screen !== 'game' || state.over || overlay || timePaused) return;
     var leftMs = timeDeadline - Date.now();
     var whole = Math.ceil(leftMs / 1000);
     if (whole < 0) whole = 0;
@@ -318,6 +435,20 @@
       state.timeLeft = 0;
       loseLevel('时间到了', 'time');
     }
+  }
+
+  /** 暂停倒计时（打开弹窗时冻住，不白扣时间）—— 与 H5 的 pauseTimer 同义 */
+  function pauseTimer() {
+    if (timePaused) return;
+    state.timeLeft = Math.max(0, Math.ceil((timeDeadline - Date.now()) / 1000));
+    timePaused = true;
+  }
+
+  function resumeTimer() {
+    if (!timePaused) return;
+    timePaused = false;
+    if (state.over || state.timeUp) return;
+    timeDeadline = Date.now() + state.timeLeft * 1000;
   }
 
   function addTime(seconds) {
@@ -370,7 +501,7 @@
     });
 
     UI.button('home-howto', (W - 140) / 2, 334 + env.safeTop, 140, 40, '怎么玩', function () {
-      toast('玩法说明将在下一阶段接入');
+      openTutorial();
     }, {
       fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 15, weight: 700, radius: 12
     });
@@ -455,7 +586,72 @@
     ctx.restore();
   }
 
-  /* ==================== 绘制：游戏界面 ==================== */
+  /* ---------------- 卡槽几何 / 飞入与消除动画 ---------------- */
+
+  function slotGeom() {
+    var slotSize = (W - 56) / 5;
+    var trayX = 14, trayY = H - BOTTOM_H + 22;
+    return { slotSize: slotSize, trayX: trayX, trayY: trayY, trayW: W - 28, trayH: slotSize * 2 + 16 };
+  }
+
+  /** 第 i 个卡槽格子的中心坐标（给飞入动画/消除火花用） */
+  function slotCenter(i) {
+    if (i < 0 || i >= SLOT_TOTAL) return null;
+    var g = slotGeom();
+    var col = i % 5, row = Math.floor(i / 5);
+    var x = g.trayX + 6 + col * (g.slotSize + 4) + g.slotSize / 2;
+    var y = g.trayY + 6 + row * (g.slotSize + 4) + g.slotSize / 2;
+    return { x: x, y: y, size: g.slotSize - 4 };
+  }
+
+  function spawnFly(x0, y0, s0, x1, y1, s1, pal) {
+    fx.push({ kind: 'fly', t0: Date.now(), dur: 300, x0: x0, y0: y0, s0: s0, x1: x1, y1: y1, s1: s1, pal: pal });
+  }
+
+  function spawnBurst(cx, cy, pal) {
+    var dots = [];
+    for (var i = 0; i < 6; i++) {
+      var a = Math.PI * 2 * i / 6 + Math.random() * 0.5;
+      var dist = 22 + Math.random() * 18;
+      dots.push({ dx: Math.cos(a) * dist, dy: Math.sin(a) * dist, r: 2 + Math.random() * 2 });
+    }
+    fx.push({ kind: 'spark', t0: Date.now(), dur: 420, cx: cx, cy: cy, dots: dots, pal: pal });
+  }
+
+  function drawFx() {
+    if (!fx.length) return;
+    var ctx = UI.ctx;
+    var now = Date.now();
+    for (var i = fx.length - 1; i >= 0; i--) {
+      var e = fx[i];
+      var t = (now - e.t0) / e.dur;
+      if (t >= 1) { fx.splice(i, 1); continue; }
+      if (e.kind === 'fly') {
+        var p = 1 - Math.pow(1 - t, 3);
+        var cx = e.x0 + (e.x1 - e.x0) * p;
+        var cy = e.y0 + (e.y1 - e.y0) * p;
+        var s = e.s0 + (e.s1 - e.s0) * p;
+        var rr = s * 0.16;
+        ctx.save();
+        ctx.globalAlpha = 1 - Math.pow(t, 3) * 0.45;
+        UI.fillRoundRect(cx - s / 2, cy - s / 2, s, s, rr, e.pal.color);
+        UI.roundRectPath(ctx, cx - s / 2, cy - s / 2, s, s, rr);
+        ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.stroke();
+        UI.text(e.pal.icon, cx, cy + 1, { size: Math.max(8, s * 0.55), align: 'center' });
+        ctx.restore();
+      } else if (e.kind === 'spark') {
+        for (var j = 0; j < e.dots.length; j++) {
+          var d = e.dots[j];
+          var dx = e.cx + d.dx * t, dy = e.cy + d.dy * t + t * t * 26;
+          ctx.save();
+          ctx.globalAlpha = 1 - t;
+          ctx.fillStyle = e.pal.color;
+          ctx.beginPath(); ctx.arc(dx, dy, d.r, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+  }
 
   function tileColor(type) {
     var room = roomOfLevel(state.level);
@@ -529,6 +725,11 @@
         var y = BOARD_Y + L.oy + it.y * L.cell;
         var free = isItemFree(id);
         drawTile(it, x, y, L.size, free);
+        if (state.hintId === id) {
+          // 提示高亮：金色描边 + 轻微脉动
+          var pulse = 1 + Math.sin(Date.now() / 180) * 0.5;
+          UI.strokeRoundRect(x - 2, y - 2, L.size + 4, L.size + 4, L.size * 0.2, 'rgba(255,176,40,0.95)', 2.5 * pulse);
+        }
         if (active) {
           (function (id, x, y) {
             UI.hit('tile-' + id, x, y, L.size, L.size, function () { onTileClick(id); });
@@ -597,7 +798,7 @@
       UI.text(String(state.props[kind]), bx + pw - 8, py + 2, { size: 9, weight: 800, align: 'center', color: '#fff' });
       if (active) {
         (function (kind) {
-          UI.hit('prop-' + kind, bx, py, pw, ph, function () { toast('道具效果：下一阶段接入'); });
+          UI.hit('prop-' + kind, bx, py, pw, ph, function () { useProp(kind); });
         })(kind);
       }
     }
@@ -605,7 +806,47 @@
 
   /* ==================== 弹窗 ==================== */
 
+  function openTutorial() {
+    overlay = { kind: 'tutorial' };
+    if (screen === 'game' && !state.over) pauseTimer();
+  }
+
+  /** 教程弹窗（首页「怎么玩」与第 1 关开局自动弹共用） */
+  function drawTutorialDialog() {
+    var ctx = UI.ctx;
+    ctx.save();
+    ctx.fillStyle = 'rgba(25,16,8,0.55)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    var dw = Math.min(W - 48, 330), dh = 340;
+    var dx = (W - dw) / 2, dy = (H - dh) / 2 - 20;
+    UI.fillRoundRect(dx, dy, dw, dh, 22, '#fffaf2');
+    UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 22, '#ecd9c0', 1.5);
+
+    UI.text('🧺', W / 2, dy + 42, { size: 38, align: 'center' });
+    UI.text('怎么收拾', W / 2, dy + 82, { size: 22, weight: 900, align: 'center', color: '#47311f' });
+    UI.paragraph(
+      '• 点最上面能拿的物品，它会进到底部卡槽。\n' +
+      '• 卡槽里凑够 3 个一样的，自动消除。\n' +
+      '• 卡槽 9 格，默认开放 7 格，满了就失败。\n' +
+      '• 道具能救急：撤销、移出、洗牌、提示。',
+      dx + 24, dy + 108, dw - 48, { size: 13, lineHeight: 26, color: '#5a4636' }
+    );
+    UI.button('tutorial-ok', dx + 24, dy + 262, dw - 48, 46, '开始吧', function () {
+      overlay = null;
+      Store.state.tutorialDone = true;
+      Store.save();
+      resumeTimer();
+    }, {
+      fill: UI.linearGradient(0, dy + 262, 0, dy + 308, [[0, '#ffab7d'], [1, '#ff7d4d']]),
+      color: '#fff', size: 16, weight: 800
+    });
+  }
+
   function drawOverlay() {
+    if (overlay.kind === 'tutorial') { drawTutorialDialog(); return; }
+
     var ctx = UI.ctx;
     ctx.save();
     ctx.fillStyle = 'rgba(25,16,8,0.55)';
@@ -671,6 +912,7 @@
     if (screen === 'home') drawHome();
     else if (screen === 'map') drawMap();
     else if (screen === 'game') drawGame(!overlay);
+    drawFx();
     if (overlay) drawOverlay();
     drawToast();
     UI.endFrame();
@@ -678,6 +920,11 @@
 
   function loop() {
     UI.updateTweens(Date.now());
+    if (state.hintId >= 0 && Date.now() > hintUntil) state.hintId = -1;
+    if (pendingTutorial && Date.now() >= pendingTutorial && !overlay && screen === 'game' && !state.over) {
+      pendingTutorial = 0;
+      openTutorial();
+    }
     tickTimer();
     drawAll();
     Platform.frame(loop);

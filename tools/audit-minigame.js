@@ -156,6 +156,31 @@ async function shot(c, name) {
   log(g0.hasLayout && g0.shell >= 45, '棋盘布局已算好（卡片尺寸 ' + g0.shell + 'px）', 'cell=' + g0.cell);
   const p3 = await shot(c, 'minigame-phase3-game.png');
 
+  /* ---------- 第 1 关自动弹「怎么玩」教程（第 4 阶段） ---------- */
+  await sleep(900);
+  const tut = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(!!(tut && tut.kind === 'tutorial'), '第 1 关开局自动弹「怎么玩」教程', tut && tut.kind);
+  await shot(c, 'minigame-phase4-tutorial.png');
+  // 「开始吧」按钮：dw=330 → dx=30, dh=340 → dy=232, 按钮 y=dy+262=494, 高 46
+  const tutBtn = { x: 195, y: 517 };
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: tutBtn.x, y: tutBtn.y });
+  await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: tutBtn.x, y: tutBtn.y, button: 'left', clickCount: 1 });
+  await sleep(60);
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: tutBtn.x, y: tutBtn.y, button: 'left', clickCount: 1 });
+  await sleep(300);
+  const tutAfter = await c.ev(`(() => { return { ov: window.__MINIGAME__.getOverlay(), done: Store.state.tutorialDone }; })()`);
+  log(!tutAfter.ov && tutAfter.done === true, '点「开始吧」关闭教程，并记住下次不再弹', JSON.stringify(tutAfter));
+
+  /* ---------- 道具：提示（点道具按钮 → 消耗 1 次，出现高亮） ---------- */
+  // 道具按钮：4 个 hot 区，第 4 个「提示」中心约 (332, 808)
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 332, y: 808 });
+  await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 332, y: 808, button: 'left', clickCount: 1 });
+  await sleep(60);
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 332, y: 808, button: 'left', clickCount: 1 });
+  await sleep(300);
+  const hintState = await c.ev(`(() => { const s = window.__MINIGAME__.getState(); return { hintProp: s.props.hint, hintId: s.hintId }; })()`);
+  log(hintState.hintProp === 0 && hintState.hintId >= 0, '提示道具生效：次数 1→0，某张牌被高亮', JSON.stringify(hintState));
+
   /* ---------- 倒计时在走 ---------- */
   const t1 = await c.ev('window.__MINIGAME__.getState().timeLeft');
   await sleep(1300);
@@ -185,6 +210,15 @@ async function shot(c, name) {
     await sleep(300);
     const after = await c.ev(`(() => { const s = window.__MINIGAME__.getState(); return { slot: s.slot.length, alive: s.items[${tile.id}].alive, remain: s.freeCount }; })()`);
     log(after.slot === 1 && after.alive === false, '点击卡片 → 进卡槽、棋盘移除', JSON.stringify(after));
+
+    /* ---------- 撤销道具（第 1 个道具按钮，中心约 56,808） ---------- */
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 56, y: 808 });
+    await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 56, y: 808, button: 'left', clickCount: 1 });
+    await sleep(60);
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 56, y: 808, button: 'left', clickCount: 1 });
+    await sleep(300);
+    const undoState = await c.ev(`(() => { const s = window.__MINIGAME__.getState(); return { slot: s.slot.length, undo: s.props.undo, alive: s.items[${tile.id}].alive, remain: s.freeCount }; })()`);
+    log(undoState.slot === 0 && undoState.undo === 0 && undoState.alive === true, '撤销道具：退回上一步、牌回棋盘', JSON.stringify(undoState));
   }
 
   /* ---------- 用生成解法整关点完 → 通关弹窗 ---------- */
