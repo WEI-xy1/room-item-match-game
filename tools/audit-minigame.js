@@ -139,6 +139,7 @@ async function shot(c, name) {
   await tap(c, 315, 259);  // 音效开关
   const snd1 = await c.ev('Store.state.sound');
   log(snd0 !== snd1, '设置里「音效」开关可切换', snd0 + ' → ' + snd1);
+  await tap(c, 315, 259);  // 再点一下恢复音效（后面要测音效层）
 
   await tap(c, 195, 348);  // 关于本游戏
   ov1 = await c.ev('window.__MINIGAME__.getOverlay()');
@@ -249,6 +250,9 @@ async function shot(c, name) {
   await sleep(300);
   const tutAfter = await c.ev(`(() => { return { ov: window.__MINIGAME__.getOverlay(), done: Store.state.tutorialDone }; })()`);
   log(!tutAfter.ov && tutAfter.done === true, '点「开始吧」关闭教程，并记住下次不再弹', JSON.stringify(tutAfter));
+  await sleep(350);
+  const assets0 = await c.ev('window.__MINIGAME__.debugAssets()');
+  log(assets0.scenesLoaded >= 1 && assets0.itemsLoaded >= 9, '场景背景 JPG + 9 张物品图标 PNG 已加载', JSON.stringify(assets0));
 
   /* ---------- 道具：提示（点道具按钮 → 消耗 1 次，出现高亮） ---------- */
   // 道具按钮：4 个 hot 区，第 4 个「提示」中心约 (332, 808)
@@ -259,6 +263,8 @@ async function shot(c, name) {
   await sleep(300);
   const hintState = await c.ev(`(() => { const s = window.__MINIGAME__.getState(); return { hintProp: s.props.hint, hintId: s.hintId }; })()`);
   log(hintState.hintProp === 0 && hintState.hintId >= 0, '提示道具生效：次数 1→0，某张牌被高亮', JSON.stringify(hintState));
+  const sndDbg = await c.ev('window.MiniGameSound._debug');
+  log(sndDbg.plays > 0, '音效层被触发（点击/道具）', JSON.stringify(sndDbg));
 
   /* ---------- 加时弹窗（第 4 阶段 剩余） ---------- */
   await tap(c, 270, 81);   // 倒计时旁边的「＋」
@@ -343,6 +349,17 @@ async function shot(c, name) {
   })()`, true);
   log(win.over && win.kind === 'win', '按解法点完 → 通关', JSON.stringify(win));
   await shot(c, 'minigame-phase3-win.png');
+
+  /* ---------- 安全区：模拟刘海屏 safeTop=44 / safeBottom=34 ---------- */
+  const layoutBefore = await c.ev('window.__MINIGAME__.getLayout()');
+  await c.ev('(function(){ var p = window.MiniGamePlatform; p.env.safeTop = 44; p.env.safeBottom = 34; window.__MINIGAME__.reapplyEnv(); })()');
+  await c.ev('window.__MINIGAME__.startLevel(1)');
+  await sleep(400);
+  const layoutSafe = await c.ev('window.__MINIGAME__.getLayout()');
+  log(layoutSafe.boardY === 152 && layoutSafe.boardH === 421,
+    '安全区生效：safeTop=44 / safeBottom=34 时棋盘整体下移、让出底部',
+    'before ' + layoutBefore.boardY + '/' + layoutBefore.boardH + ' → ' + layoutSafe.boardY + '/' + layoutSafe.boardH);
+  await shot(c, 'minigame-phase5-safearea.png');
 
   c.ws.close(); proc.kill(); await sleep(300);
   try { fs.rmSync(dd, { recursive: true, force: true }); } catch (e) {}

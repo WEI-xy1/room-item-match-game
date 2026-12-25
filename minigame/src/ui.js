@@ -37,6 +37,7 @@
   /* ---------------- 热区 + 触摸 ---------------- */
   var hits = [];          // 上一帧提交的热区（触摸事件用）
   var building = null;    // 本帧正在画的热区
+  var tapSound = null;    // 可选：每次点击热区时的音效钩子（app.js 里设成 Sound.click）
   var pressedId = null;
   var pressedHit = null;
   var lastTouch = { x: 0, y: 0 };
@@ -92,7 +93,7 @@
     var h = hitAt(x, y);
     var was = pressedHit;
     pressedId = null; pressedHit = null;
-    if (h && h.onTap) h.onTap(x, y);
+    if (h && h.onTap) { if (tapSound) tapSound(h); h.onTap(x, y); }
     if (was && was.onUp) was.onUp(x, y, h === was);
     return h;
   }
@@ -348,6 +349,7 @@
     get ctx() { return ctx; },
     get env() { return env; },
     /* 热区 + 触摸 */
+    setTapSound: function (fn) { tapSound = fn; },
     hit: hit,
     hitAt: hitAt,
     isPressed: isPressed,

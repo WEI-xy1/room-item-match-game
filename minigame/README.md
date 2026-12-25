@@ -15,8 +15,12 @@ minigame/                     ← 上传给抖音开发者工具的就是这个�
     ├── ui.js                 Canvas UI 工具层（圆角/文字/热区/按钮/补间）
     ├── store.js              本地存档（tt.setStorageSync）
     ├── room3d-canvas.js      3D 房间 Canvas 自绘（投影同 H5；家具用 per-room PNG）
+    ├── sound.js              音效层（Platform.createAudio 实例池，API 同 H5 Sound）
     ├── app.js                主程序：首页 / 地图 / 游戏 + 弹窗 + 道具 + 计时 + 3D 房间
     ├── assets/furniture/<room>/  10 个房间 × 各自调色板的透明家具贴图（95 张，961KB）
+    ├── assets/scenes/*.jpg   10 个房间场景背景（540×1125，共 310KB）
+    ├── assets/items/*.png    90 张透明物品图标（棋盘/卡槽用，897KB）
+    ├── assets/audio/*.wav    11 个合成音效（148KB）
     └── core/                 ← 从 js/ 原样同步的纯逻辑（勿手改，跑同步脚本）
         ├── engine.js
         ├── levels.js
@@ -32,6 +36,8 @@ tools/minigame-dev/tt-shim.js  浏览器用的 tt shim
 tools/serve.js 等               静态服务器（项目根目录）
 tools/sync-minigame-core.js    把 js/engine.js 等（含 room3d.js 数据）同步到 minigame/src/core/
 tools/export-minigame-furniture.js  重新导出 per-room 透明家具 PNG（95 张）
+tools/export-minigame-items.js      重新导出透明物品图标 PNG（90 张）
+tools/gen-minigame-audio.py         生成 11 个合成 WAV 音效
 tools/audit-minigame.js        自动验收（无头 Chrome 跑 dev.html，覆盖 首页→地图→3D房间→游戏→通关）
 ```
 
@@ -61,7 +67,9 @@ node tools/audit-minigame.js
       · 设置弹窗(音效/震动开关/清空进度) · 关于本游戏(AI 标识) · 用户协议(拖动滚动)
       · 加时弹窗(金币 +10 秒；看广告 +30 秒待广告 SDK) · 时间到结算里的「加时间继续」
       · 地图 10 个房间入口 · 3D 房间 Canvas 自绘 + 拖拽旋转（10 房间各有调色板贴图）
-- [ ] 第 5 阶段：音效 mp3、场景 PNG、emoji 图标替换、安全区适配
+- [x] 第 5 阶段：音效（11 个合成 WAV，Platform.createAudio 实例池；接上点击/入槽/三消/胜负等）
+      · 场景背景 JPG（10 房间，540×1125，共 310KB）· 棋盘/卡槽的物品图标改为 PNG
+      （房间图标等小 emoji 仍保留）· 安全区：safeTop/safeBottom 顶栏下移、卡槽上移、协议弹窗避让
 - [ ] 第 6 阶段：抖音开发者工具 + 真机自测、删调试入口
 
 ## 约定

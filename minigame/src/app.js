@@ -1,20 +1,15 @@
 /* =========================================================================
  * 房间物品碰碰碰 · 抖音小游戏主程序（Canvas 2D）
  * -------------------------------------------------------------------------
- * 第 3 阶段：首页 / 关卡地图 / 游戏界面（卡片、卡槽、HUD、倒计时）
- *
- * 从 H5 的 js/app.js 里移植「纯逻辑」部分（状态、点击、三消、计时、胜负），
- * 把 DOM 渲染全部换成 Canvas 绘制（UI 工具层）。
- *
- * 本阶段先不做的：弹窗体系（教程/设置/关于/协议）、道具效果、
- * 广告 SDK、3D 房间、音效 → 后续阶段补。
+ * 当前状态（第 1~5 阶段已完成）：首页 / 地图 / 游戏三屏 + 弹窗（教程/设置/关于/协议/加时）+
+ * 道具 + 补间动画 + 3D 房间 + 场景背景 + 音效 + 安全区；激励视频广告仍为占位。
  * ========================================================================= */
 (function (global) {
   'use strict';
 
   function req(path) { return require(path); }
 
-  var Platform, Engine, Levels, DATA, UI, Store, R3Canvas;
+  var Platform, Engine, Levels, DATA, UI, Store, R3Canvas, Sound;
   if (typeof require === 'function') {
     Platform = req('./platform.js');
     Engine = req('./core/engine.js');
@@ -23,6 +18,7 @@
     UI = req('./ui.js');
     Store = req('./store.js');
     R3Canvas = req('./room3d-canvas.js');
+    Sound = req('./sound.js');
   } else {
     Platform = global.MiniGamePlatform;
     Engine = global.Engine;
@@ -31,6 +27,7 @@
     UI = global.MiniGameUI;
     Store = global.Store;
     R3Canvas = global.Room3DCanvas;
+    Sound = global.MiniGameSound;
   }
 
   // env / 尺寸在 start() 里再从 Platform.env 取：浏览器 dev 壳是按 <script> 顺序加载的，
@@ -70,6 +67,34 @@
     { t: 'h', s: '10. 联系方式' },
     { t: 'p', s: '如对本协议有任何疑问，或需反馈内容问题，请通过游戏发布平台的反馈渠道联系我们。' }
   ];
+
+  /* ---------------- 图片资源：场景背景 / 物品图标（异步加载缓存） ---------------- */
+
+  var sceneImgCache = {};
+  var itemImgCache = {};
+
+  function assetUrl(rel) {
+    return (Platform.isShim ? '/minigame/' : '') + rel;
+  }
+
+  function getSceneImg(key) {
+    if (sceneImgCache[key]) return sceneImgCache[key];
+    var e = sceneImgCache[key] = { img: null, loaded: false, failed: false };
+    Platform.loadImage(assetUrl('assets/scenes/' + key + '.jpg')).then(function (img) {
+      e.img = img; e.loaded = true;
+    }).catch(function () { e.failed = true; });
+    return e;
+  }
+
+  function getItemImg(roomKey, idx) {
+    var ck = roomKey + '-' + idx;
+    if (itemImgCache[ck]) return itemImgCache[ck];
+    var e = itemImgCache[ck] = { img: null, loaded: false, failed: false };
+    Platform.loadImage(assetUrl('assets/items/' + ck + '.png')).then(function (img) {
+      e.img = img; e.loaded = true;
+    }).catch(function () { e.failed = true; });
+    return e;
+  }
 
   var HEAD_H = 52, HUD_H = 52, BOTTOM_H = 237;
   var BOARD_X = 3, BOARD_W = 384;
@@ -171,7 +196,8 @@
     state.layout = {
       cell: cell, k: K_TILE, size: cell * K_TILE,
       ox: (BOARD_W - spanX * cell) / 2 - minX * cell,
-      oy: (BOARD_H - spanY * cell) / 2 - minY * cell
+      oy: (BOARD_H - spanY * cell) / 2 - minY * cell,
+      boardY: BOARD_Y, boardH: BOARD_H
     };
     // 画牌顺序：z 从小到大
     var order = [];
@@ -197,6 +223,10 @@
 
     state.level = level;
     state.h = row.h;
+    // 预加载本房间的场景背景 + 9 个物品图标
+    var preRoom = roomOfLevel(level);
+    getSceneImg(preRoom.key);
+    for (var pi = 0; pi < preRoom.items.length; pi++) getItemImg(preRoom.key, pi);
     state.cfg = cfg;
     state.board = board;
     state.items = board.tiles.map(function (t, id) {
@@ -263,6 +293,7 @@
     if (!isItemFree(id)) { toast('上面还有东西压着'); return; }
     if (state.slot.length >= slotCapacity()) return;
 
+    Sound.tap();
     pushHistory();
     state.hintId = -1;
     item.alive = false;
@@ -274,6 +305,7 @@
     if (L) {
       var tc = slotCenter(state.slot.length - 1);
       if (tc) {
+        Sound.drop();
         spawnFly(
           BOARD_X + L.ox + item.x * L.cell + L.size / 2,
           BOARD_Y + L.oy + item.y * L.cell + L.size / 2, L.size,
@@ -294,13 +326,19 @@
     var tripleType = -1;
     for (var k in counts) if (counts[k] >= 3) { tripleType = Number(k); break; }
 
-    if (tripleType < 0) { state.combo = 0; checkGameState(); return; }
+    if (tripleType < 0) {
+      state.combo = 0;
+      if (state.slot.length === slotCapacity() - 1) Sound.warn();
+      checkGameState();
+      return;
+    }
 
     var idxs = [];
     state.slot.forEach(function (s, i) { if (s.type === tripleType) idxs.push(i); });
     var removeIdx = idxs.slice(0, 3);
     state.combo++;
     if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+    Sound.match(state.combo);
     removeIdx.forEach(function (i) {
       var sc = slotCenter(i);
       if (sc) spawnBurst(sc.x, sc.y, tileColor(tripleType));
@@ -338,6 +376,7 @@
   function doUndo() {
     if (!state.history.length) { toast('没有可撤销的操作'); return; }
     consume('undo');
+    Sound.click();
     var snap = state.history.pop();
     for (var i = 0; i < state.items.length; i++) state.items[i].alive = snap.alive[i];
     state.slot = snap.slot;
@@ -350,6 +389,7 @@
   function doRemove() {
     if (!state.slot.length) { toast('卡槽是空的'); return; }
     consume('remove');
+    Sound.unlockSlot();
     pushHistory();
     var n = Math.min(3, state.slot.length);
     for (var k = 0; k < n; k++) {
@@ -373,6 +413,7 @@
     var newTypes = Engine.regenerateTypesStable(state.board, aliveMask, state.cfg.types, Math.random);
     if (!newTypes) { toast('这次洗不动，再试一次'); return; }
     consume('shuffle');
+    Sound.click();
     pushHistory();
     for (var j = 0; j < state.items.length; j++) {
       if (newTypes[j] >= 0) state.items[j].type = newTypes[j];
@@ -390,6 +431,7 @@
     }
     if (!aliveIds.length) { toast('没有可点的物品了'); return; }
     consume('hint');
+    Sound.click();
 
     var cap = slotCapacity();
     var counts = {};
@@ -430,6 +472,7 @@
     else if (freeSlot >= 3 && secs < 400) stars = 2;
     stars = clamp(stars, 1, 3);
     var reward = stars * COIN_PER_STAR + (state.maxCombo >= 3 ? 10 : 0);
+    Sound.win();
     var rec = Store.recordWin(level, stars, reward);
     overlay = {
       kind: 'win', level: level, stars: stars, reward: reward, secs: secs,
@@ -444,6 +487,7 @@
     state.over = true;
     state.busy = false;
     state.loseReason = cause || 'slot';
+    Sound.lose();
     Store.recordLose(state.maxCombo);
     var remain = 0;
     for (var i = 0; i < state.items.length; i++) if (state.items[i].alive) remain++;
@@ -554,7 +598,7 @@
     UI.hit('home-settings', W - 56, 8 + env.safeTop, 44, 44, function () { openSettings(); });
 
     // ---- 适龄提示 + 健康游戏忠告（合规项，首页显著位置） ----
-    var base = H - 158 * U;
+    var base = H - 158 * U - (env.safeBottom || 0);
     // 8+ 徽章
     UI.fillRoundRect(W / 2 - 130, base, 34, 26, 6, '#f4a259');
     UI.text('8+', W / 2 - 113, base + 14, { size: 13, weight: 800, color: '#fff', align: 'center' });
@@ -563,27 +607,29 @@
     UI.text('健康游戏忠告', W / 2, base + 44, { size: 11, weight: 800, align: 'center', color: '#7a6a58' });
     UI.paragraph('抵制不良游戏，拒绝盗版游戏。\n注意自我保护，谨防受骗上当。\n适度游戏益脑，沉迷游戏伤身。\n合理安排时间，享受健康生活。',
       W / 2 - 108, base + 54, 216, { size: 10, lineHeight: 14, align: 'center', color: '#8c7b69' });
-    UI.text('著作权登记号：登记中', W / 2, H - 14, { size: 9, align: 'center', color: '#b0a090' });
+    UI.text('著作权登记号：登记中', W / 2, H - 14 - (env.safeBottom || 0), { size: 9, align: 'center', color: '#b0a090' });
   }
 
   /* ==================== 绘制：地图 ==================== */
 
   function drawMap() {
     ctxBg('#f7f0e4');
+    var st = env.safeTop || 0;
+    var sb = env.safeBottom || 0;
 
     // 顶部栏
-    UI.text('←', 26, 32, { size: 24, weight: 800, color: '#47311f', align: 'center' });
-    UI.hit('map-back', 4, 8, 48, 48, function () { go('home'); });
-    UI.text('选择房间', W / 2, 26, { size: 17, weight: 900, align: 'center', color: '#47311f' });
-    UI.text('已收拾 ' + Store.clearedCount + ' / 30', W / 2, 44, { size: 11, align: 'center', color: '#8b7159' });
-    UI.text('🪙 ' + Store.state.coins, W - 18, 28, { size: 12, weight: 700, align: 'right', color: '#8b7159' });
+    UI.text('←', 26, 32 + st, { size: 24, weight: 800, color: '#47311f', align: 'center' });
+    UI.hit('map-back', 4, 8 + st, 48, 48, function () { go('home'); });
+    UI.text('选择房间', W / 2, 26 + st, { size: 17, weight: 900, align: 'center', color: '#47311f' });
+    UI.text('已收拾 ' + Store.clearedCount + ' / 30', W / 2, 44 + st, { size: 11, align: 'center', color: '#8b7159' });
+    UI.text('🪙 ' + Store.state.coins, W - 18, 28 + st, { size: 12, weight: 700, align: 'right', color: '#8b7159' });
 
     // 30 个关卡：5 列 × 6 行
     var cols = 5, rows = 6;
     var gapX = 8, gapY = 8;
     var cw = (W - 32 - (cols - 1) * gapX) / cols;
     var ch = 44;
-    var gx = 16, gy = 66;
+    var gx = 16, gy = 66 + st;
     for (var lv = 1; lv <= 30; lv++) {
       var r = Math.floor((lv - 1) / cols), c = (lv - 1) % cols;
       var x = gx + c * (cw + gapX), y = gy + r * (ch + gapY);
@@ -631,7 +677,7 @@
       })(ri);
     }
 
-    UI.text('通过当前关卡解锁下一关 · 每 3 关一个房间', W / 2, H - 36, { size: 11, align: 'center', color: '#a99986' });
+    UI.text('通过当前关卡解锁下一关 · 每 3 关一个房间', W / 2, H - 36 - sb, { size: 11, align: 'center', color: '#a99986' });
   }
 
   function ctxBg(color) {
@@ -646,7 +692,7 @@
 
   function slotGeom() {
     var slotSize = (W - 56) / 5;
-    var trayX = 14, trayY = H - BOTTOM_H + 22;
+    var trayX = 14, trayY = H - BOTTOM_H + 22 - (env.safeBottom || 0);
     return { slotSize: slotSize, trayX: trayX, trayY: trayY, trayW: W - 28, trayH: slotSize * 2 + 16 };
   }
 
@@ -716,57 +762,87 @@
   }
 
   function drawTile(it, x, y, size, free) {
-    var p = tileColor(it.type);
+    var room = roomOfLevel(state.level);
+    var idx = it.type % room.items.length;
+    var p = room.items[idx];
+    var e = getItemImg(room.key, idx);
     var r = size * 0.16;
     var ctx = UI.ctx;
     ctx.save();
     if (free) { ctx.shadowColor = 'rgba(255,255,255,0.9)'; ctx.shadowBlur = 6; }
-    UI.fillRoundRect(x, y, size, size, r, p.color);
+    if (e.loaded && e.img) {
+      ctx.drawImage(e.img, x, y, size, size);
+    } else {
+      UI.fillRoundRect(x, y, size, size, r, p.color);
+      UI.roundRectPath(ctx, x, y, size, size, r);
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = free ? 'rgba(255,255,255,0.96)' : 'rgba(255,255,255,0.40)';
+      ctx.stroke();
+      UI.text(p.icon, x + size / 2, y + size / 2 + 1, { size: Math.max(10, size * 0.62), align: 'center' });
+    }
     ctx.restore();
-    UI.roundRectPath(ctx, x, y, size, size, r);
-    ctx.lineWidth = 1.4;
-    ctx.strokeStyle = free ? 'rgba(255,255,255,0.96)' : 'rgba(255,255,255,0.40)';
-    ctx.stroke();
-
-    UI.text(p.icon, x + size / 2, y + size / 2 + 1, { size: Math.max(10, size * 0.62), align: 'center' });
     if (!free) {
       UI.fillRoundRect(x, y, size, size, r, 'rgba(58,38,20,0.28)');
     }
   }
 
+  /** 游戏页背景：房间场景 JPG（cover） + 顶部/底部柔白蒙层（同 H5 的 .scene-veil） */
+  function drawSceneBg(room) {
+    var ctx = UI.ctx;
+    var e = getSceneImg(room.key);
+    if (e.loaded && e.img) {
+      var iw = e.img.width || 540, ih = e.img.height || 1125;
+      var s = Math.max(W / iw, H / ih);
+      var dw = iw * s, dh = ih * s;
+      ctx.drawImage(e.img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      var g1 = ctx.createLinearGradient(0, 0, 0, H * 0.28);
+      g1.addColorStop(0, 'rgba(255,253,248,0.94)');
+      g1.addColorStop(0.45, 'rgba(255,253,248,0.72)');
+      g1.addColorStop(1, 'rgba(255,253,248,0)');
+      ctx.fillStyle = g1; ctx.fillRect(0, 0, W, H * 0.28);
+      var g2 = ctx.createLinearGradient(0, H * 0.8, 0, H);
+      g2.addColorStop(0, 'rgba(255,253,248,0)');
+      g2.addColorStop(1, 'rgba(255,253,248,0.7)');
+      ctx.fillStyle = g2; ctx.fillRect(0, H * 0.8, W, H * 0.2);
+    } else {
+      ctxBg('#f4ecff');
+    }
+  }
+
   function drawGame(active) {
     var ctx = UI.ctx;
-    ctxBg('#f4ecff');
-
     var room = roomOfLevel(state.level);
+    drawSceneBg(room);
+    var st = env.safeTop || 0;
+    var sb = env.safeBottom || 0;
     // ----- 顶部栏 -----
-    UI.text('←', 26, 26, { size: 23, weight: 800, color: '#47311f', align: 'center' });
-    if (active) UI.hit('g-back', 4, 4, 48, 44, function () { go('map'); });
+    UI.text('←', 26, 26 + st, { size: 23, weight: 800, color: '#47311f', align: 'center' });
+    if (active) UI.hit('g-back', 4, 4 + st, 48, 44, function () { go('map'); });
 
-    UI.text('第 ' + state.level + ' 关', W / 2, 20, { size: 17, weight: 900, align: 'center', color: '#47311f' });
-    UI.text(room.icon + ' ' + room.name, W / 2, 38, { size: 11, align: 'center', color: '#8b7159' });
+    UI.text('第 ' + state.level + ' 关', W / 2, 20 + st, { size: 17, weight: 900, align: 'center', color: '#47311f' });
+    UI.text(room.icon + ' ' + room.name, W / 2, 38 + st, { size: 11, align: 'center', color: '#8b7159' });
 
-    UI.text('↻', W - 26, 26, { size: 22, weight: 800, color: '#47311f', align: 'center' });
-    if (active) UI.hit('g-restart', W - 50, 4, 46, 44, function () { startLevel(state.level); });
+    UI.text('↻', W - 26, 26 + st, { size: 22, weight: 800, color: '#47311f', align: 'center' });
+    if (active) UI.hit('g-restart', W - 50, 4 + st, 46, 44, function () { startLevel(state.level); });
 
     // ----- HUD -----
     var remain = 0;
     for (var i = 0; i < state.items.length; i++) if (state.items[i].alive) remain++;
-    UI.text('还剩 ' + remain + ' 件 · 槽内 ' + state.slot.length, 14, 78, { size: 12, color: '#5e4a3a' });
+    UI.text('还剩 ' + remain + ' 件 · 槽内 ' + state.slot.length, 14, 78 + st, { size: 12, color: '#5e4a3a' });
 
     var totalT = Math.max(1, state.timeLimit + state.timeBonus);
     var ratio = state.timeLeft / totalT;
     var timeColor = ratio <= 0.2 ? '#c93a22' : (ratio <= 0.4 ? '#b87a11' : '#2f6b45');
     var mm = Math.floor(state.timeLeft / 60), ss = state.timeLeft % 60;
-    UI.text(mm + ':' + (ss < 10 ? '0' + ss : ss), W / 2, 80, { size: 34, weight: 900, align: 'center', color: timeColor });
+    UI.text(mm + ':' + (ss < 10 ? '0' + ss : ss), W / 2, 80 + st, { size: 34, weight: 900, align: 'center', color: timeColor });
 
     // 加时按钮
-    UI.strokeRoundRect(W / 2 + 62, 68, 26, 26, 13, '#7fa88f', 1.6);
-    UI.text('+', W / 2 + 75, 81, { size: 17, weight: 800, align: 'center', color: '#2f6b45' });
-    if (active) UI.hit('g-time-add', W / 2 + 56, 62, 38, 38, function () { openTimeOffer(); });
+    UI.strokeRoundRect(W / 2 + 62, 68 + st, 26, 26, 13, '#7fa88f', 1.6);
+    UI.text('+', W / 2 + 75, 81 + st, { size: 17, weight: 800, align: 'center', color: '#2f6b45' });
+    if (active) UI.hit('g-time-add', W / 2 + 56, 62 + st, 38, 38, function () { openTimeOffer(); });
 
     if (state.combo >= 2) {
-      UI.text('连消 ×' + state.combo, W - 14, 78, { size: 11, weight: 800, align: 'right', color: '#d9652f' });
+      UI.text('连消 ×' + state.combo, W - 14, 78 + st, { size: 11, weight: 800, align: 'right', color: '#d9652f' });
     }
 
     // ----- 棋盘 -----
@@ -796,7 +872,7 @@
 
     // ----- 底部：卡槽 + 道具 -----
     var slotSize = (W - 56) / 5;           // 5 列
-    var trayX = 14, trayY = H - BOTTOM_H + 22;
+    var trayX = 14, trayY = H - BOTTOM_H + 22 - sb;
     var trayW = W - 28, trayH = slotSize * 2 + 16;
 
     UI.text('暂存卡槽 · 已放 ' + state.slot.length + '/' + slotCapacity(), trayX + 4, trayY - 12, { size: 10.5, weight: 800, color: '#8b6a4f' });
@@ -831,8 +907,13 @@
       var entry = state.slot[si];
       if (entry) {
         var pp = tileColor(entry.type);
-        UI.fillRoundRect(sx + 2, sy + 2, slotSize - 4, slotSize - 4, 8, pp.color);
-        UI.text(pp.icon, sx + slotSize / 2, sy + slotSize / 2 + 1, { size: Math.max(10, slotSize * 0.5), align: 'center' });
+        var slotE = getItemImg(room.key, entry.type % room.items.length);
+        if (slotE.loaded && slotE.img) {
+          ctx.drawImage(slotE.img, sx + 2, sy + 2, slotSize - 4, slotSize - 4);
+        } else {
+          UI.fillRoundRect(sx + 2, sy + 2, slotSize - 4, slotSize - 4, 8, pp.color);
+          UI.text(pp.icon, sx + slotSize / 2, sy + slotSize / 2 + 1, { size: Math.max(10, slotSize * 0.5), align: 'center' });
+        }
       }
     }
 
@@ -967,7 +1048,7 @@
     var y1 = dy + 82, y2 = dy + 124;
     UI.text('音效', dx + 28, y1, { size: 15, color: '#47311f' });
     drawSwitch(dx + dw - 46, y1, s.sound);
-    UI.hit('set-sound', dx + dw - 84, y1 - 22, 78, 44, function () { Store.state.sound = !Store.state.sound; Store.save(); });
+    UI.hit('set-sound', dx + dw - 84, y1 - 22, 78, 44, function () { Store.state.sound = !Store.state.sound; Store.save(); Sound.setEnabled(Store.state.sound); });
 
     UI.text('震动反馈', dx + 28, y2, { size: 15, color: '#47311f' });
     drawSwitch(dx + dw - 46, y2, s.haptic);
@@ -1054,7 +1135,8 @@
     var ctx = UI.ctx;
     ctx.save(); ctx.fillStyle = 'rgba(25,16,8,0.55)'; ctx.fillRect(0, 0, W, H); ctx.restore();
 
-    var dx = 16, dy = 44, dw = W - 32, dh = H - 88;
+    var dx = 16, dy = 44 + (env.safeTop || 0), dw = W - 32;
+    var dh = H - 88 - (env.safeTop || 0) - (env.safeBottom || 0);
     UI.fillRoundRect(dx, dy, dw, dh, 20, '#fffaf2');
     UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 20, '#ecd9c0', 1.5);
     UI.text('用户协议', W / 2, dy + 30, { size: 19, weight: 900, align: 'center', color: '#47311f' });
@@ -1300,13 +1382,30 @@
     Platform.frame(loop);
   }
 
-  function start() {
+  /** 把 env（含安全区）应用到布局常量上；start() 与调试重新应用都会调 */
+  function applyEnv() {
     env = Platform.env;
     W = env.w; H = env.h; U = W / 390;
     BOARD_W = W - 6;
-    BOARD_Y = HEAD_H + HUD_H + 4;
-    BOARD_H = H - BOARD_Y - BOTTOM_H;
+    BOARD_Y = HEAD_H + HUD_H + 4 + (env.safeTop || 0);
+    BOARD_H = H - BOARD_Y - BOTTOM_H - (env.safeBottom || 0);
+  }
+
+  /** 开发/测试用：改了 env.safeTop/safeBottom 后重新算布局（不重启循环） */
+  function reapplyEnv() {
+    applyEnv();
+    if (state.items.length) computeLayout();
+  }
+
+  function start() {
+    applyEnv();
     Store.load();
+    Sound.setEnabled(Store.state.sound !== false);
+    // 所有按钮/弹窗点击播 click 音；点牌另有 tap 音（不重复播 click）
+    UI.setTapSound(function (h) {
+      if (h && h.id && String(h.id).indexOf('tile-') === 0) return;
+      Sound.click();
+    });
     loop();
   }
 
@@ -1321,7 +1420,17 @@
     addTime: addTime,
     slotCapacity: slotCapacity,
     isItemFree: isItemFree,
-    getTermsScroll: function () { return termsScroll; }
+    getTermsScroll: function () { return termsScroll; },
+    reapplyEnv: reapplyEnv,
+    debugAssets: function () {
+      var sl = 0, il = 0, it = 0, k;
+      for (k in sceneImgCache) if (sceneImgCache[k].loaded) sl++;
+      for (k in itemImgCache) { it++; if (itemImgCache[k].loaded) il++; }
+      return {
+        scenesLoaded: sl, itemsLoaded: il, itemsRequested: it,
+        soundPlays: Sound._debug.plays, soundLast: Sound._debug.last, soundErrors: Sound._debug.errors
+      };
+    }
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = App;
