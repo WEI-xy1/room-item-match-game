@@ -211,9 +211,17 @@ async function shot(c, name) {
   log(ovR2 && ovR2.kind === 'room3d' && ovR2.yaw > yawBefore, '3D 房间可左右拖动旋转', 'yaw ' + yawBefore + ' → ' + (ovR2 && ovR2.yaw));
   await shot(c, 'minigame-phase4-room3d-rotated.png');
 
-  await tap(c, 195, 649);   // 「关闭」按钮
+  await tap(c, 275, 649);   // 「关闭」按钮（右侧半宽按钮）
   const afterRoomClose = await c.ev('({ ov: window.__MINIGAME__.getOverlay(), screen: window.__MINIGAME__.getScreen() })');
   log(!afterRoomClose.ov && afterRoomClose.screen === 'map', '关闭 3D 房间 → 回到地图', JSON.stringify(afterRoomClose));
+
+  // 房间弹窗里的「开始第 1 关」按钮：直接开局
+  await tap(c, 103, 406);   // 再开卧室房间
+  await tap(c, 115, 649);   // 「开始第 1 关」
+  const fromRoom = await c.ev('({ screen: window.__MINIGAME__.getScreen(), level: window.__MINIGAME__.getState().level })');
+  log(fromRoom.screen === 'game' && fromRoom.level === 1, '房间弹窗「开始第 1 关」→ 直接开局', JSON.stringify(fromRoom));
+  await c.ev("window.__MINIGAME__.go('map')");
+  await sleep(200);
 
   /* ---------- 地图 → 点第 1 关 → 游戏 ---------- */
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 48, y: 88 });
@@ -351,6 +359,8 @@ async function shot(c, name) {
     await sleep(300);
     const after = await c.ev(`(() => { const s = window.__MINIGAME__.getState(); return { slot: s.slot.length, alive: s.items[${tile.id}].alive, remain: s.freeCount }; })()`);
     log(after.slot === 1 && after.alive === false, '点击卡片 → 进卡槽、棋盘移除', JSON.stringify(after));
+    const vib = await c.ev('window.tt.__vibrations || 0');
+    log(vib > 0, '点牌触发震动反馈（tt.vibrateShort 被调用）', 'vibrations=' + vib);
 
     /* ---------- 撤销道具（第 1 个道具按钮，中心约 56,808） ---------- */
     await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 56, y: 808 });
@@ -378,9 +388,11 @@ async function shot(c, name) {
     }
     await new Promise(r => setTimeout(r, 200));
     const o = M.getOverlay();
-    return { over: s.over, kind: o && o.kind, stars: o && o.stars, reward: o && o.reward, unlocked: 0 };
+    return { over: s.over, kind: o && o.kind, stars: o && o.stars, reward: o && o.reward,
+      roomDone: o && o.roomDone, roomIdx: o && o.roomIdx };
   })()`, true);
   log(win.over && win.kind === 'win', '按解法点完 → 通关', JSON.stringify(win));
+  log(win.roomDone === 1 && win.roomIdx === 0, '通关弹窗带本房间进度（roomDone=1, roomIdx=0）', 'room ' + win.roomIdx + ' ' + win.roomDone + '/3');
   await shot(c, 'minigame-phase3-win.png');
 
   /* ---------- 安全区：模拟刘海屏 safeTop=44 / safeBottom=34 ---------- */

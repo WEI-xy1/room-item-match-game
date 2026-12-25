@@ -91,7 +91,8 @@
     onShow: function (cb) { showingCbs.push(cb); },
     onHide: function (cb) { hidingCbs.push(cb); },
 
-    vibrateShort: function () { try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) {} }
+    __vibrations: 0,
+    vibrateShort: function () { shim.__vibrations++; try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) {} }
   };
 
   global.tt = shim;

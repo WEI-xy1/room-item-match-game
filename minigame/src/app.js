@@ -133,6 +133,12 @@
   }
   function toast(msg) { toastMsg = msg; toastUntil = Date.now() + 1500; }
 
+  /** 震动反馈（设置里可关）：tt.vibrateShort */
+  function haptic() {
+    if (Store.state.haptic === false) return;
+    try { Platform.vibrate(); } catch (e) {}
+  }
+
   function go(s) {
     screen = s;
     overlay = null;
@@ -296,6 +302,7 @@
     if (state.slot.length >= slotCapacity()) return;
 
     Sound.tap();
+    haptic();
     pushHistory();
     state.hintId = -1;
     item.alive = false;
@@ -341,6 +348,7 @@
     state.combo++;
     if (state.combo > state.maxCombo) state.maxCombo = state.combo;
     Sound.match(state.combo);
+    haptic();
     removeIdx.forEach(function (i) {
       var sc = slotCenter(i);
       if (sc) spawnBurst(sc.x, sc.y, tileColor(tripleType));
@@ -475,10 +483,14 @@
     stars = clamp(stars, 1, 3);
     var reward = stars * COIN_PER_STAR + (state.maxCombo >= 3 ? 10 : 0);
     Sound.win();
+    haptic();
     var rec = Store.recordWin(level, stars, reward);
+    var winRoomIdx = Levels.roomOf(level);
+    var winRoomDone = roomClearedCount(winRoomIdx);
     overlay = {
       kind: 'win', level: level, stars: stars, reward: reward, secs: secs,
       maxCombo: state.maxCombo, isNewBest: rec.isNewBest,
+      roomIdx: winRoomIdx, roomDone: winRoomDone,
       isLast: level >= Levels.TOTAL_LEVELS,
       nextLevel: Math.min(Levels.TOTAL_LEVELS, level + 1)
     };
@@ -490,6 +502,7 @@
     state.busy = false;
     state.loseReason = cause || 'slot';
     Sound.lose();
+    haptic();
     Store.recordLose(state.maxCombo);
     var remain = 0;
     for (var i = 0; i < state.items.length; i++) if (state.items[i].alive) remain++;
@@ -1323,8 +1336,20 @@
         { size: 10.5, align: 'center', color: on ? '#8b5a1e' : '#a99986' });
     }
 
-    UI.button('r3-close', dx + 24, dy + dh - 66, dw - 48, 46, '关闭', function () { closeDialog(); },
-      { fill: UI.linearGradient(0, dy + dh - 66, 0, dy + dh - 20, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 15, weight: 800 });
+    var roomIdx = overlay.room;
+    var nextLv = roomIdx * 3 + overlay.cleared + 1;
+    var accessible = Store.state.unlocked > roomIdx * 3;
+    if (accessible && overlay.cleared < 3) {
+      var halfW = (dw - 56) / 2;
+      UI.button('r3-play', dx + 24, dy + dh - 66, halfW, 46, '开始第 ' + nextLv + ' 关', function () {
+        closeDialog(); startLevel(nextLv);
+      }, { fill: UI.linearGradient(0, dy + dh - 66, 0, dy + dh - 20, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 14, weight: 800 });
+      UI.button('r3-close', dx + 32 + halfW, dy + dh - 66, halfW, 46, '关闭', function () { closeDialog(); },
+        { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
+    } else {
+      UI.button('r3-close', dx + 24, dy + dh - 66, dw - 48, 46, '关闭', function () { closeDialog(); },
+        { fill: UI.linearGradient(0, dy + dh - 66, 0, dy + dh - 20, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 15, weight: 800 });
+    }
   }
 
   /* ---------------- 广告相关弹窗 ---------------- */
@@ -1431,7 +1456,9 @@
 
     var dw = Math.min(W - 48, 330);
     var loseWithSlotAd = overlay.kind === 'lose' && !overlay.isTimeout && slotCapacity() < SLOT_TOTAL;
-    var dh = overlay.kind === 'win' ? 360 : ((overlay.kind === 'lose' && (overlay.isTimeout || loseWithSlotAd)) ? 400 : 300);
+    var winWithRoom = overlay.kind === 'win' && overlay.roomDone > 0;
+    var dh = overlay.kind === 'win' ? (winWithRoom ? 400 : 360)
+      : ((overlay.kind === 'lose' && (overlay.isTimeout || loseWithSlotAd)) ? 400 : 300);
     var dx = (W - dw) / 2, dy = (H - dh) / 2 - 20;
     UI.fillRoundRect(dx, dy, dw, dh, 22, '#fffaf2');
     UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 22, '#ecd9c0', 1.5);
@@ -1462,6 +1489,13 @@
       }
       UI.button('ov-win-map', dx + 24, dy + 284, dw - 48, 40, '返回地图', function () { go('map'); },
         { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
+      if (overlay.roomDone > 0) {
+        var winRoom = Engine.ROOMS[overlay.roomIdx];
+        UI.button('ov-room', dx + 24, dy + 332, dw - 48, 38,
+          (overlay.roomDone >= 3 ? '🏆 ' : '🏠 ') + winRoom.name + ' · 已归位 ' + overlay.roomDone + '/3',
+          function () { openRoom3D(overlay.roomIdx); },
+          { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 13, weight: 700 });
+      }
     } else if (overlay.isTimeout) {
       UI.text('⏱️', W / 2, dy + 44, { size: 42, align: 'center' });
       UI.text('时间到了', W / 2, dy + 90, { size: 22, weight: 900, align: 'center', color: '#47311f' });
