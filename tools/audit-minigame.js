@@ -189,6 +189,31 @@ async function shot(c, name) {
   log(screen1 === 'map', '点首页「开始收拾」→ 进入关卡地图', 'screen=' + screen1);
   await shot(c, 'minigame-phase3-map.png');
 
+  /* ---------- 地图房间入口 → 3D 房间（Canvas 自绘）+ 拖拽旋转 ---------- */
+  await tap(c, 103, 406);   // 地图上第 1 个房间入口「🛏️ 卧室 0/3 · 预览」
+  let ovR = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ovR && ovR.kind === 'room3d', '地图房间入口 → 3D 房间弹窗', ovR && ovR.kind);
+  await sleep(900);         // 等家具 PNG 加载
+  await shot(c, 'minigame-phase4-room3d.png');
+
+  const yawBefore = ovR ? ovR.yaw : 0;
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 195, y: 363 });
+  await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 195, y: 363, button: 'left', clickCount: 1 });
+  await sleep(40);
+  for (let xx = 205; xx <= 305; xx += 20) {
+    await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: xx, y: 363, button: 'left', buttons: 1 });
+    await sleep(15);
+  }
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 305, y: 363, button: 'left', clickCount: 1 });
+  await sleep(200);
+  const ovR2 = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ovR2 && ovR2.kind === 'room3d' && ovR2.yaw > yawBefore, '3D 房间可左右拖动旋转', 'yaw ' + yawBefore + ' → ' + (ovR2 && ovR2.yaw));
+  await shot(c, 'minigame-phase4-room3d-rotated.png');
+
+  await tap(c, 195, 649);   // 「关闭」按钮
+  const afterRoomClose = await c.ev('({ ov: window.__MINIGAME__.getOverlay(), screen: window.__MINIGAME__.getScreen() })');
+  log(!afterRoomClose.ov && afterRoomClose.screen === 'map', '关闭 3D 房间 → 回到地图', JSON.stringify(afterRoomClose));
+
   /* ---------- 地图 → 点第 1 关 → 游戏 ---------- */
   await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 48, y: 88 });
   await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 48, y: 88, button: 'left', clickCount: 1 });

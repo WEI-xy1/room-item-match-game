@@ -7,7 +7,9 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const FILES = ['engine.js', 'levels.js', 'levels.data.js'];
+/* room3d.js 只复用它的数据/投影（ROOMS/ROOM/palette）；SVG 渲染不复用，
+   Canvas 版在 minigame/src/room3d-canvas.js 自绘。 */
+const FILES = ['engine.js', 'levels.js', 'levels.data.js', 'room3d.js'];
 const DST = path.join(ROOT, 'minigame', 'src', 'core');
 
 fs.mkdirSync(DST, { recursive: true });

@@ -14,7 +14,7 @@
 
   function req(path) { return require(path); }
 
-  var Platform, Engine, Levels, DATA, UI, Store;
+  var Platform, Engine, Levels, DATA, UI, Store, R3Canvas;
   if (typeof require === 'function') {
     Platform = req('./platform.js');
     Engine = req('./core/engine.js');
@@ -22,6 +22,7 @@
     DATA = req('./core/levels.data.js');
     UI = req('./ui.js');
     Store = req('./store.js');
+    R3Canvas = req('./room3d-canvas.js');
   } else {
     Platform = global.MiniGamePlatform;
     Engine = global.Engine;
@@ -29,6 +30,7 @@
     DATA = global.LEVEL_DATA;
     UI = global.MiniGameUI;
     Store = global.Store;
+    R3Canvas = global.Room3DCanvas;
   }
 
   // env / 尺寸在 start() 里再从 Platform.env 取：浏览器 dev 壳是按 <script> 顺序加载的，
@@ -611,6 +613,24 @@
       }
     }
 
+    // ---- 房间入口（10 个房间：2 列 × 5 行；点开看 3D 房间） ----
+    var rr0 = gy + rows * (ch + gapY) + 8;
+    var rw = (W - 32 - 8) / 2, rh = 40, rgap = 6;
+    for (var ri = 0; ri < Engine.ROOMS.length; ri++) {
+      var rcol = ri % 2, rrow = Math.floor(ri / 2);
+      var rx = gx + rcol * (rw + 8), ry = rr0 + rrow * (rh + rgap);
+      var rm = Engine.ROOMS[ri];
+      var dcount = roomClearedCount(ri);
+      UI.fillRoundRect(rx, ry, rw, rh, 10, '#fffaf2');
+      UI.strokeRoundRect(rx + 0.5, ry + 0.5, rw - 1, rh - 1, 10, '#e8d7c4', 1.2);
+      UI.text(rm.icon + ' ' + rm.name, rx + 10, ry + rh / 2, { size: 12, weight: 700, color: '#47311f' });
+      UI.text(dcount + '/3 ' + (dcount >= 3 ? '· 查看 3D' : '· 预览'), rx + rw - 8, ry + rh / 2,
+        { size: 10.5, align: 'right', color: dcount >= 3 ? '#d9652f' : '#8b7159' });
+      (function (ri) {
+        UI.hit('map-room-' + ri, rx, ry, rw, rh, function () { openRoom3D(ri); });
+      })(ri);
+    }
+
     UI.text('通过当前关卡解锁下一关 · 每 3 关一个房间', W / 2, H - 36, { size: 11, align: 'center', color: '#a99986' });
   }
 
@@ -874,6 +894,21 @@
     openDialog({ kind: 'timeOffer' });
   }
 
+  /** 某个房间 3 关里已点亮几件家具（与 H5 同义） */
+  function roomClearedCount(roomIdx) {
+    var n = 0;
+    for (var i = 0; i < 3; i++) {
+      var lv = roomIdx * 3 + 1 + i;
+      if ((Store.state.stars[lv] || 0) > 0) n++;
+    }
+    return n;
+  }
+
+  /** 打开某个房间的 3D 展示（Canvas 自绘） */
+  function openRoom3D(roomIdx) {
+    openDialog({ kind: 'room3d', room: roomIdx, yaw: -24, cleared: roomClearedCount(roomIdx), drag: null });
+  }
+
   /** 教程弹窗（首页「怎么玩」与第 1 关开局自动弹共用） */
   function drawTutorialDialog() {
     var ctx = UI.ctx;
@@ -1118,6 +1153,51 @@
     }, { fill: 'rgba(255,255,250,0.9)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
   }
 
+  /** 3D 房间弹窗：Canvas 自绘 + 左右拖动旋转 */
+  function drawRoom3DOverlay() {
+    var ctx = UI.ctx;
+    ctx.save(); ctx.fillStyle = 'rgba(25,16,8,0.55)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+
+    var room = Engine.ROOMS[overlay.room];
+    var dw = Math.min(W - 24, 360), dh = 560;
+    var dx = (W - dw) / 2, dy = (H - dh) / 2 - 10;
+    UI.fillRoundRect(dx, dy, dw, dh, 22, '#fffaf2');
+    UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 22, '#ecd9c0', 1.5);
+
+    UI.text(room.icon + ' ' + room.name, W / 2, dy + 30, { size: 19, weight: 900, align: 'center', color: '#47311f' });
+    UI.text('已归位 ' + overlay.cleared + ' / 3', W / 2, dy + 52, { size: 11.5, align: 'center', color: '#8b7159' });
+
+    var sx = dx + 14, sy = dy + 66, sw = dw - 28, sh = 330;
+    UI.fillRoundRect(sx, sy, sw, sh, 16, '#f3ecff');
+    R3Canvas.draw(ctx, room.key, overlay.cleared, overlay.yaw, sx, sy, sw, sh);
+
+    UI.hit('r3-stage', sx, sy, sw, sh, null, {
+      onDown: function (x) { overlay.drag = { x: x, yaw: overlay.yaw }; },
+      onMove: function (x) {
+        if (overlay.drag) overlay.yaw = clamp(overlay.drag.yaw + (x - overlay.drag.x) * 0.55, -62, 62);
+      },
+      onUp: function () { overlay.drag = null; },
+      onCancel: function () { overlay.drag = null; }
+    });
+
+    UI.text('按住并左右拖动，可以旋转查看整个房间', W / 2, sy + sh + 16,
+      { size: 11, align: 'center', color: '#8b7159' });
+
+    // 3 块拼图进度
+    var by = sy + sh + 34;
+    var bw = (sw - 16) / 3;
+    for (var i = 0; i < 3; i++) {
+      var on = i < overlay.cleared;
+      var bx = sx + i * (bw + 8);
+      UI.fillRoundRect(bx, by, bw, 32, 9, on ? '#ffe7c4' : '#f0e8dc');
+      UI.text((i + 1) + (on ? ' 已归位' : ' 未归位'), bx + bw / 2, by + 16,
+        { size: 10.5, align: 'center', color: on ? '#8b5a1e' : '#a99986' });
+    }
+
+    UI.button('r3-close', dx + 24, dy + dh - 66, dw - 48, 46, '关闭', function () { closeDialog(); },
+      { fill: UI.linearGradient(0, dy + dh - 66, 0, dy + dh - 20, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 15, weight: 800 });
+  }
+
   function drawOverlay() {
     if (overlay.kind === 'tutorial') { drawTutorialDialog(); return; }
     if (overlay.kind === 'settings') { drawSettingsDialog(); return; }
@@ -1125,6 +1205,7 @@
     if (overlay.kind === 'terms') { drawTermsDialog(); return; }
     if (overlay.kind === 'resetConfirm') { drawResetConfirm(); return; }
     if (overlay.kind === 'timeOffer') { drawTimeOfferDialog(); return; }
+    if (overlay.kind === 'room3d') { drawRoom3DOverlay(); return; }
 
     var ctx = UI.ctx;
     ctx.save();
