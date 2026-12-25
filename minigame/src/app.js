@@ -482,10 +482,17 @@
 
   function addTime(seconds) {
     if (seconds <= 0) return 0;
+    var wasUp = state.timeUp || (state.over && state.loseReason === 'time');
     state.timeLeft += seconds;
     state.timeBonus += seconds;
-    timeDeadline += seconds * 1000;
-    state.timeUp = false;
+    if (wasUp) {
+      // 时间已耗尽：从现在起按新的剩余秒数重新计时
+      state.timeUp = false;
+      timeDeadline = Date.now() + state.timeLeft * 1000;
+      timePaused = false;
+    } else {
+      timeDeadline += seconds * 1000;
+    }
     if (state.over && state.loseReason === 'time') {
       state.over = false;
       state.loseReason = '';
@@ -736,7 +743,7 @@
     // 加时按钮
     UI.strokeRoundRect(W / 2 + 62, 68, 26, 26, 13, '#7fa88f', 1.6);
     UI.text('+', W / 2 + 75, 81, { size: 17, weight: 800, align: 'center', color: '#2f6b45' });
-    if (active) UI.hit('g-time-add', W / 2 + 56, 62, 38, 38, function () { toast('加时：下一阶段接入'); });
+    if (active) UI.hit('g-time-add', W / 2 + 56, 62, 38, 38, function () { openTimeOffer(); });
 
     if (state.combo >= 2) {
       UI.text('连消 ×' + state.combo, W - 14, 78, { size: 11, weight: 800, align: 'right', color: '#d9652f' });
@@ -840,6 +847,7 @@
   var overlayPaused = false;
   var termsScroll = 0;
   var termsDrag = null;
+  var timeOfferFromLose = null;
 
   /**
    * 打开一个弹窗。在游戏进行中打开弹窗会暂停倒计时（避免白扣时间），
@@ -861,6 +869,10 @@
   function openSettings() { openDialog({ kind: 'settings' }); }
   function openAbout() { openDialog({ kind: 'about' }); }
   function openTerms(returnTo) { termsScroll = 0; openDialog({ kind: 'terms', termsReturn: returnTo || 'settings' }); }
+  function openTimeOffer() {
+    if (overlay && overlay.kind === 'lose') timeOfferFromLose = overlay;
+    openDialog({ kind: 'timeOffer' });
+  }
 
   /** 教程弹窗（首页「怎么玩」与第 1 关开局自动弹共用） */
   function drawTutorialDialog() {
@@ -1066,12 +1078,53 @@
     }, { fill: UI.linearGradient(0, dy + dh - 62, 0, dy + dh - 20, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 15, weight: 800 });
   }
 
+  /** 加时弹窗：看广告 +30 秒 / 100 金币 +10 秒 */
+  function drawTimeOfferDialog() {
+    var ctx = UI.ctx;
+    ctx.save(); ctx.fillStyle = 'rgba(25,16,8,0.55)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+
+    var dw = Math.min(W - 48, 330), dh = 350;
+    var dx = (W - dw) / 2, dy = (H - dh) / 2 - 10;
+    UI.fillRoundRect(dx, dy, dw, dh, 22, '#fffaf2');
+    UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 22, '#ecd9c0', 1.5);
+
+    UI.text('⏱️', W / 2, dy + 40, { size: 36, align: 'center' });
+    UI.text('时间不够？', W / 2, dy + 80, { size: 20, weight: 900, align: 'center', color: '#47311f' });
+    UI.text('当前还剩 ' + Math.max(0, state.timeLeft) + ' 秒，可以加一点时间继续。', W / 2, dy + 106,
+      { size: 12, align: 'center', color: '#8b7159' });
+
+    UI.fillRoundRect(dx + 20, dy + 124, dw - 40, 62, 12, '#ffe9d2');
+    UI.text('📺', dx + 46, dy + 155, { size: 22, align: 'center' });
+    UI.text('看广告 +' + Levels.AD_TIME_GAIN + ' 秒', dx + 70, dy + 146, { size: 14.5, weight: 800, color: '#47311f' });
+    UI.text('免费，看完立即到账', dx + 70, dy + 168, { size: 11, color: '#8b7159' });
+    UI.hit('to-ad', dx + 20, dy + 124, dw - 40, 62, function () { toast('广告 SDK 接入阶段后可用'); });
+
+    var coin = Store.state.coins || 0;
+    var canCoin = coin >= Levels.COIN_TIME_COST;
+    UI.fillRoundRect(dx + 20, dy + 194, dw - 40, 62, 12, canCoin ? '#fff6e0' : '#ece2d4');
+    UI.text('🪙', dx + 46, dy + 225, { size: 22, align: 'center' });
+    UI.text('用金币 +' + Levels.COIN_TIME_GAIN + ' 秒', dx + 70, dy + 216, { size: 14.5, weight: 800, color: canCoin ? '#47311f' : '#a39382' });
+    UI.text('当前金币 ' + coin + ' 枚', dx + 70, dy + 238, { size: 11, color: '#8b7159' });
+    UI.text(Levels.COIN_TIME_COST + ' 金币', dx + dw - 28, dy + 225, { size: 12, weight: 800, align: 'right', color: canCoin ? '#d9652f' : '#b3a493' });
+    UI.hit('to-coin', dx + 20, dy + 194, dw - 40, 62, function () {
+      if (!Store.spendCoins(Levels.COIN_TIME_COST)) { toast('金币不足'); return; }
+      addTime(Levels.COIN_TIME_GAIN);
+      closeDialog();
+    });
+
+    UI.button('to-close', dx + 20, dy + 272, dw - 40, 44, state.over ? '放弃本局' : '继续加油', function () {
+      if (state.over && timeOfferFromLose) { overlay = timeOfferFromLose; timeOfferFromLose = null; }
+      else closeDialog();
+    }, { fill: 'rgba(255,255,250,0.9)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
+  }
+
   function drawOverlay() {
     if (overlay.kind === 'tutorial') { drawTutorialDialog(); return; }
     if (overlay.kind === 'settings') { drawSettingsDialog(); return; }
     if (overlay.kind === 'about') { drawAboutDialog(); return; }
     if (overlay.kind === 'terms') { drawTermsDialog(); return; }
     if (overlay.kind === 'resetConfirm') { drawResetConfirm(); return; }
+    if (overlay.kind === 'timeOffer') { drawTimeOfferDialog(); return; }
 
     var ctx = UI.ctx;
     ctx.save();
@@ -1080,7 +1133,7 @@
     ctx.restore();
 
     var dw = Math.min(W - 48, 330);
-    var dh = overlay.kind === 'win' ? 360 : 300;
+    var dh = overlay.kind === 'win' ? 360 : ((overlay.kind === 'lose' && overlay.isTimeout) ? 400 : 300);
     var dx = (W - dw) / 2, dy = (H - dh) / 2 - 20;
     UI.fillRoundRect(dx, dy, dw, dh, 22, '#fffaf2');
     UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 22, '#ecd9c0', 1.5);
@@ -1110,6 +1163,16 @@
           { fill: UI.linearGradient(0, dy + 222, 0, dy + 268, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 16, weight: 800 });
       }
       UI.button('ov-win-map', dx + 24, dy + 284, dw - 48, 40, '返回地图', function () { go('map'); },
+        { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
+    } else if (overlay.isTimeout) {
+      UI.text('⏱️', W / 2, dy + 44, { size: 42, align: 'center' });
+      UI.text('时间到了', W / 2, dy + 90, { size: 22, weight: 900, align: 'center', color: '#47311f' });
+      UI.text('还剩 ' + overlay.remain + ' 件没收拾', W / 2, dy + 124, { size: 13, align: 'center', color: '#8b7159' });
+      UI.button('ov-timeadd', dx + 24, dy + 154, dw - 48, 46, '⏱️ 加时间继续', function () { openTimeOffer(); },
+        { fill: UI.linearGradient(0, dy + 154, 0, dy + 200, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 16, weight: 800 });
+      UI.button('ov-retry', dx + 24, dy + 210, dw - 48, 42, '再来一次', function () { startLevel(state.level); },
+        { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
+      UI.button('ov-map', dx + 24, dy + 262, dw - 48, 42, '返回地图', function () { go('map'); },
         { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
     } else {
       UI.text(overlay.isTimeout ? '⏱️' : '😵', W / 2, dy + 44, { size: 42, align: 'center' });

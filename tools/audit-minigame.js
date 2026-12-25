@@ -235,6 +235,29 @@ async function shot(c, name) {
   const hintState = await c.ev(`(() => { const s = window.__MINIGAME__.getState(); return { hintProp: s.props.hint, hintId: s.hintId }; })()`);
   log(hintState.hintProp === 0 && hintState.hintId >= 0, '提示道具生效：次数 1→0，某张牌被高亮', JSON.stringify(hintState));
 
+  /* ---------- 加时弹窗（第 4 阶段 剩余） ---------- */
+  await tap(c, 270, 81);   // 倒计时旁边的「＋」
+  let ovT = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ovT && ovT.kind === 'timeOffer', '倒计时「＋」→ 加时弹窗', ovT && ovT.kind);
+  await shot(c, 'minigame-phase4-timeoffer.png');
+
+  await tap(c, 195, 462);  // 金币加时（此时 coins=0 → 金币不足）
+  ovT = await c.ev('window.__MINIGAME__.getOverlay()');
+  const coins0 = await c.ev('Store.state.coins');
+  log(coins0 === 0 && ovT && ovT.kind === 'timeOffer', '金币不足时只提示、弹窗不关', 'coins=' + coins0);
+
+  await tap(c, 195, 531);  // 「继续加油」关掉
+  ovT = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(!ovT, '加时弹窗「继续加油」关闭 → 回到游戏');
+
+  await c.ev('Store.state.coins = 200; Store.save();');
+  await tap(c, 270, 81);   // 再开一次
+  const tBefore = await c.ev('window.__MINIGAME__.getState().timeLeft');
+  await tap(c, 195, 462);  // 100 金币 +10 秒
+  const afterCoin = await c.ev('(() => { const s = window.__MINIGAME__.getState(); return { timeLeft: s.timeLeft, coins: Store.state.coins, overlay: window.__MINIGAME__.getOverlay() }; })()');
+  log(afterCoin.coins === 100 && afterCoin.timeLeft >= tBefore + 8 && !afterCoin.overlay,
+    '花 100 金币 +10 秒：金币 200→100、时间 +10s、弹窗关闭', 't ' + tBefore + ' → ' + afterCoin.timeLeft);
+
   /* ---------- 倒计时在走 ---------- */
   const t1 = await c.ev('window.__MINIGAME__.getState().timeLeft');
   await sleep(1300);
