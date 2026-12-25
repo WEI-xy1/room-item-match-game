@@ -47,7 +47,7 @@ node tools/audit-minigame.js
 
 - [x] **第 1 阶段**：`minigame/` 骨架（game.json / game.js / project.config.json）+ 平台适配层
       `platform.js` + 核心三件套原样接入 + 浏览器 tt-shim 预览壳 + 自动验收
-- [ ] 第 2 阶段：Canvas UI 工具（圆角矩形 / 文字 / 热区 / tween / Canvas 按钮系统）
+- [x] 第 2 阶段：Canvas UI 工具（ui.js：圆角矩形 / 文字自动换行 / 热区 / tween / Canvas 按钮）
 - [ ] 第 3 阶段：首页 / 地图 / 游戏 三个主界面（卡片、卡槽、HUD、计时）
 - [ ] 第 4 阶段：弹窗、道具、飞入/消除动画、结算、3D 房间拖拽
 - [ ] 第 5 阶段：音效 mp3、场景 PNG、emoji 图标替换、安全区适配

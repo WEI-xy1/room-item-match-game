@@ -15,7 +15,7 @@ const { spawn } = require('child_process');
 const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const PORT = 9966;
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8000';
-const OUT = path.join(__dirname, '..', 'preview', 'minigame-phase1.png');
+const OUT = path.join(__dirname, '..', 'preview', 'minigame-phase2.png');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const results = [];
@@ -116,6 +116,29 @@ class CDP {
     return { v, after };
   })()`);
   log(st && st.v && st.v.a === 1 && st.v.b === 'x' && st.after === null, 'Platform.storage 存取往返正常', JSON.stringify(st));
+
+  /* ---------- 第 2 阶段：Canvas UI 工具层 ---------- */
+  const phase = await c.ev('window.__MINIGAME__.phase');
+  log(phase === 2, '第 2 阶段：UI 工具层已加载', 'phase=' + phase);
+
+  const before = await c.ev('window.__MINIGAME__.getCounter()');
+  const bb = await c.ev('window.__MINIGAME__.demoButton');
+  const cx = Math.round(bb.x + bb.w / 2), cy = Math.round(bb.y + bb.h / 2);
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: cx, y: cy });
+  await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: cx, y: cy, button: 'left', clickCount: 1 });
+  await sleep(80);
+  await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: cx, y: cy, button: 'left', clickCount: 1 });
+  await sleep(200);
+  const after = await c.ev('window.__MINIGAME__.getCounter()');
+  log(after === before + 1, 'Canvas 按钮热区生效：点一下计数器 +1', before + ' → ' + after);
+
+  let animDone = false;
+  for (let i = 0; i < 30; i++) {
+    animDone = await c.ev('window.__MINIGAME__.getAnimDone()');
+    if (animDone) break;
+    await sleep(60);
+  }
+  log(animDone, '点击后补间动画（tween）跑完', 'animSeq=' + (await c.ev('window.__MINIGAME__.getAnimSeq()')));
 
   const s = await c.send('Page.captureScreenshot', { format: 'png' });
   fs.writeFileSync(OUT, Buffer.from(s.data, 'base64'));
