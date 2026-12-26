@@ -12,6 +12,7 @@
 
   var R3 = (typeof require === 'function') ? require('./core/room3d.js') : global.Room3D;
   var Platform = (typeof require === 'function') ? require('./platform.js') : global.MiniGamePlatform;
+  var Enrich = (typeof require === 'function') ? require('./room-enrich.js') : global.MiniRoomEnrich;
   var ROOMS = R3.ROOMS;
   var ROOM = R3.ROOM;
 
@@ -93,7 +94,7 @@
   }
 
   /* ---------------- 场景清单（decor + extras + furn，按 z 排） ---------------- */
-  function allItems(r, n) {
+  function allItems(r, n, key) {
     var all = [];
     (r.decor || []).forEach(function (d) {
       if (d.full && n < 3) return;
@@ -104,6 +105,14 @@
       all.push({ item: e, unlocked: true, kind: 'extra' });
     });
     r.furn.forEach(function (f, i) { all.push({ item: f, unlocked: i < n, kind: 'furn' }); });
+    // 小游戏版「加料」：把房间填满（飞书反馈 #5），只影响本渲染器，不改 H5 数据
+    if (Enrich) {
+      var existing = [];
+      (r.decor || []).concat(r.extras || [], r.furn || []).forEach(function (it) { existing.push(it.t); });
+      Enrich.additionsFor(key, existing).forEach(function (a) {
+        all.push({ item: a, unlocked: true, kind: 'extra' });
+      });
+    }
     all.sort(function (a, b) { return (a.item.z || 0) - (b.item.z || 0); });
     return all;
   }
@@ -124,7 +133,7 @@
       P(-hw, ROOM.H, -hd), P(hw, ROOM.H, -hd), P(-hw, ROOM.H, hd), P(hw, ROOM.H, hd)
     ];
 
-    var list = allItems(r, n);
+    var list = allItems(r, n, key);
     var items = [];
     for (var i = 0; i < list.length; i++) {
       var it = list[i].item;
@@ -204,9 +213,9 @@
    * 把 key 房间画到 ctx 的 rect（rx,ry,rw,rh）里（CSS 像素）。
    * yawDeg 为旋转角（度，范围约 -62..62）。
    */
-  function draw(ctx, key, cleared, yawDeg, rx, ry, rw, rh) {
+  function draw(ctx, key, cleared, yawDeg, rx, ry, rw, rh, zoom) {
     var fr = frameFor(key, cleared);
-    var scale = Math.min(rw / fr.w, rh / fr.h);
+    var scale = Math.min(rw / fr.w, rh / fr.h) * (zoom || 1);
     ctx.save();
     ctx.beginPath(); ctx.rect(rx, ry, rw, rh); ctx.clip();
     ctx.translate(rx + (rw - fr.w * scale) / 2 - fr.x * scale, ry + (rh - fr.h * scale) / 2 - fr.y * scale);

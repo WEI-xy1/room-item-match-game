@@ -1,11 +1,1 @@
-{
-  "description": "房间物品碰碰碰 · 抖音小游戏（Canvas 2D 自绘版）",
-  "projectname": "room-item-pengpengpeng",
-  "appid": "tt42f7344adcbc70b002",
-  "compileType": "game",
-  "setting": {
-    "es6": true,
-    "minified": false,
-    "urlCheck": false
-  }
-}
+{"description":"房间物品碰碰碰 · 抖音小游戏（Canvas 2D 自绘版）","projectname":"room-item-pengpengpeng","appid":"tt42f7344adcbc70b002","compileType":"game","setting":{"es6":true,"minified":false,"urlCheck":false}}

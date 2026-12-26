@@ -15,6 +15,7 @@ minigame/                     ← 上传给抖音开发者工具的就是这个�
     ├── ui.js                 Canvas UI 工具层（圆角/文字/热区/按钮/补间）
     ├── store.js              本地存档（tt.setStorageSync）
     ├── room3d-canvas.js      3D 房间 Canvas 自绘（投影同 H5；家具用 per-room PNG）
+    ├── room-enrich.js        小游戏版房间「加料」摆放数据（把房间填满，仅小游戏生效）
     ├── sound.js              音效层（Platform.createAudio 实例池，API 同 H5 Sound）
     ├── ads.js                激励视频广告层（tt.createRewardedVideoAd；adUnitId 是占位符）
     ├── app.js                主程序：首页 / 地图 / 游戏 + 弹窗 + 道具 + 计时 + 3D 房间
@@ -83,6 +84,15 @@ node tools/audit-minigame.js
       · 右上角「胶囊」避让：env.menuRect = tt.getMenuButtonBoundingClientRect()（启动初期值未就绪，
         loop 每 300ms 复核到 top>=safeTop）；首页齿轮下移、地图金币左移、游戏页「重开」左移到胶囊左侧
       待做：真实手机扫码预览自测（二维码已生成：preview/minigame-preview-qr.png）· 流量主广告位
+
+## 飞书反馈改动（2026-12-26，详见 docs/feedback-2026-12/README.md）
+
+1. 卡槽满失败 → 解锁弹窗「先不用」/广告未看完 → 退出关卡回地图（不再留在失败页）
+2. 去掉游戏页刷新按钮（与关卡标题重叠）
+3. 地图金币移到副标题行右对齐、胶囊下方；同类重叠已自查
+4. 地图按房间分组：10 卡片 × 每卡 3 关（编号+星级），点房间名看 3D
+5. 房间加料至每间 16–20 件（155 张 per-room 贴图）；3D 房间单指旋转 + 双指捏合/「+ −」缩放
+6. 30 关全通 → 三层小洋楼整合展示（点窗进房间）；入口在通关结算与地图底部
 
 ## 上线前必改（占位符）
 

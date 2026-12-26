@@ -112,6 +112,8 @@
   var hintUntil = 0;       // 提示高亮到期时间
   var pendingTutorial = 0; // 开局后延迟弹教程的时间戳
   var menuRectChecked = 0; // 上次查询「胶囊」按钮矩形的时间
+  var pinchActive = false; // 双指捏合进行中（抑制单指旋转）
+  var pinch0 = null;
 
   var state = {
     level: 1, h: 0.4, board: null, cfg: null,
@@ -639,64 +641,64 @@
     UI.text('←', 26, 32 + st, { size: 24, weight: 800, color: '#47311f', align: 'center' });
     UI.hit('map-back', 4, 8 + st, 48, 48, function () { go('home'); });
     UI.text('选择房间', W / 2, 26 + st, { size: 17, weight: 900, align: 'center', color: '#47311f' });
-    UI.text('已收拾 ' + Store.clearedCount + ' / 30', W / 2, 44 + st, { size: 11, align: 'center', color: '#8b7159' });
-    var coinX = env.menuRect ? env.menuRect.left - 12 : W - 18;
-    UI.text('🪙 ' + Store.state.coins, coinX, 28 + st, { size: 12, weight: 700, align: 'right', color: '#8b7159' });
+    // 副标题 + 金币放同一行（金币右对齐且下移到胶囊下方，避免与标题/胶囊重叠，飞书反馈 #3）
+    UI.text('已收拾 ' + Store.clearedCount + ' / 30 · ★ ' + Store.totalStars, W / 2 - 24, 48 + st, { size: 11, align: 'center', color: '#8b7159' });
+    UI.text('🪙 ' + Store.state.coins, W - 18, 48 + st, { size: 11, weight: 700, align: 'right', color: '#8b7159' });
 
-    // 30 个关卡：5 列 × 6 行
-    var cols = 5, rows = 6;
-    var gapX = 8, gapY = 8;
-    var cw = (W - 32 - (cols - 1) * gapX) / cols;
-    var ch = 44;
+    // ---- 按房间分组：10 个房间卡片（2 列 × 5 行），每卡片内 3 个关卡（飞书反馈 #4） ----
     var gx = 16, gy = 66 + st;
-    for (var lv = 1; lv <= 30; lv++) {
-      var r = Math.floor((lv - 1) / cols), c = (lv - 1) % cols;
-      var x = gx + c * (cw + gapX), y = gy + r * (ch + gapY);
-      var unlocked = lv <= Store.state.unlocked;
-      var stars = Store.state.stars[lv] || 0;
-      var room = roomOfLevel(lv);
+    var gapX = 10, gapY = 8, rows = 5;
+    var cw = (W - 32 - gapX) / 2;
+    var availH = H - gy - sb - 40;
+    var ch = Math.min(118, (availH - (rows - 1) * gapY) / rows);
+    for (var ri = 0; ri < Engine.ROOMS.length; ri++) {
+      var rcol = ri % 2, rrow = Math.floor(ri / 2);
+      var x = gx + rcol * (cw + gapX), y = gy + rrow * (ch + gapY);
+      var rm = Engine.ROOMS[ri];
+      var done = roomClearedCount(ri);
+      var accessible = Store.state.unlocked > ri * 3;
 
-      var fill = unlocked ? '#fffaf2' : '#e9e0d4';
-      UI.fillRoundRect(x, y, cw, ch, 10, fill);
-      UI.strokeRoundRect(x + 0.5, y + 0.5, cw - 1, ch - 1, 10, unlocked ? '#e8d7c4' : '#d8cdbf', 1.2);
+      UI.fillRoundRect(x, y, cw, ch, 12, accessible ? '#fffaf2' : '#efe7db');
+      UI.strokeRoundRect(x + 0.5, y + 0.5, cw - 1, ch - 1, 12, accessible ? '#e8d7c4' : '#d8cdbf', 1.2);
 
-      if (!unlocked) {
-        UI.text('🔒', x + cw / 2, y + ch / 2, { size: 16, align: 'center', color: '#8b7159' });
-      } else {
-        UI.text(String(lv), x + cw / 2, y + 16, { size: 15, weight: 800, align: 'center', color: '#47311f' });
-        // 星级：用实心/空心星
-        var starStr = '';
-        for (var s = 0; s < 3; s++) starStr += (s < stars ? '★' : '☆');
-        UI.text(starStr, x + cw / 2, y + 32, { size: 10, align: 'center', color: stars ? '#e8a33c' : '#c4b6a4' });
+      // 房间名行：点名字看 3D 房间
+      UI.text(rm.icon + ' ' + rm.name, x + 10, y + 17, { size: 12.5, weight: 800, color: '#47311f' });
+      UI.text(done + '/3' + (done >= 3 ? ' 🏆' : ''), x + cw - 10, y + 17,
+        { size: 10.5, align: 'right', weight: 700, color: done >= 3 ? '#d9652f' : '#8b7159' });
+      (function (ri) {
+        UI.hit('map-room-' + ri, x, y, cw, 30, function () { openRoom3D(ri); });
+      })(ri);
 
-        if (stars === 0) {
-          UI.text(room.icon, x + cw - 12, y + 12, { size: 10, align: 'center' });
+      // 3 个关卡按钮
+      var chipW = (cw - 20 - 12) / 3;
+      var chipH = Math.min(44, ch - 56);
+      var chipY = y + ch - chipH - 10;
+      for (var k = 0; k < 3; k++) {
+        var lv = ri * 3 + 1 + k;
+        var cx = x + 10 + k * (chipW + 6);
+        var unlocked = lv <= Store.state.unlocked;
+        var stars = Store.state.stars[lv] || 0;
+        UI.fillRoundRect(cx, chipY, chipW, chipH, 8, unlocked ? '#fff3e3' : '#e5dccf');
+        if (unlocked) {
+          UI.text(String(lv), cx + chipW / 2, chipY + chipH * 0.32, { size: 13, weight: 800, align: 'center', color: '#47311f' });
+          var ss = '';
+          for (var s2 = 0; s2 < 3; s2++) ss += (s2 < stars ? '★' : '☆');
+          UI.text(ss, cx + chipW / 2, chipY + chipH * 0.74, { size: 8.5, align: 'center', color: stars ? '#e8a33c' : '#c4b6a4' });
+          (function (lv) {
+            UI.hit('map-lv-' + lv, cx, chipY, chipW, chipH, function () { startLevel(lv); });
+          })(lv);
+        } else {
+          UI.text('🔒', cx + chipW / 2, chipY + chipH / 2, { size: 12, align: 'center' });
         }
-        (function (lv) {
-          UI.hit('map-lv-' + lv, x, y, cw, ch, function () { startLevel(lv); });
-        })(lv);
       }
     }
 
-    // ---- 房间入口（10 个房间：2 列 × 5 行；点开看 3D 房间） ----
-    var rr0 = gy + rows * (ch + gapY) + 8;
-    var rw = (W - 32 - 8) / 2, rh = 40, rgap = 6;
-    for (var ri = 0; ri < Engine.ROOMS.length; ri++) {
-      var rcol = ri % 2, rrow = Math.floor(ri / 2);
-      var rx = gx + rcol * (rw + 8), ry = rr0 + rrow * (rh + rgap);
-      var rm = Engine.ROOMS[ri];
-      var dcount = roomClearedCount(ri);
-      UI.fillRoundRect(rx, ry, rw, rh, 10, '#fffaf2');
-      UI.strokeRoundRect(rx + 0.5, ry + 0.5, rw - 1, rh - 1, 10, '#e8d7c4', 1.2);
-      UI.text(rm.icon + ' ' + rm.name, rx + 10, ry + rh / 2, { size: 12, weight: 700, color: '#47311f' });
-      UI.text(dcount + '/3 ' + (dcount >= 3 ? '· 查看 3D' : '· 预览'), rx + rw - 8, ry + rh / 2,
-        { size: 10.5, align: 'right', color: dcount >= 3 ? '#d9652f' : '#8b7159' });
-      (function (ri) {
-        UI.hit('map-room-' + ri, rx, ry, rw, rh, function () { openRoom3D(ri); });
-      })(ri);
+    if (Store.clearedCount >= 30) {
+      UI.button('map-house', (W - 230) / 2, H - sb - 32, 230, 28, '🏠 查看我的小洋楼', function () { openHouse(); },
+        { fill: UI.linearGradient(0, H - sb - 32, 0, H - sb - 4, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 13, weight: 800, radius: 14 });
+    } else {
+      UI.text('通过当前关卡解锁下一关 · 每 3 关一个房间', W / 2, H - 18 - sb, { size: 10.5, align: 'center', color: '#a99986' });
     }
-
-    UI.text('通过当前关卡解锁下一关 · 每 3 关一个房间', W / 2, H - 36 - sb, { size: 11, align: 'center', color: '#a99986' });
   }
 
   function ctxBg(color) {
@@ -840,10 +842,6 @@
 
     UI.text('第 ' + state.level + ' 关', W / 2, 20 + st, { size: 17, weight: 900, align: 'center', color: '#47311f' });
     UI.text(room.icon + ' ' + room.name, W / 2, 38 + st, { size: 11, align: 'center', color: '#8b7159' });
-
-    var rightEdge = env.menuRect ? env.menuRect.left : W;
-    UI.text('↻', rightEdge - 26, 26 + st, { size: 22, weight: 800, color: '#47311f', align: 'center' });
-    if (active) UI.hit('g-restart', rightEdge - 50, 4 + st, 46, 44, function () { startLevel(state.level); });
 
     // ----- HUD -----
     var remain = 0;
@@ -1006,8 +1004,13 @@
   }
 
   /** 打开某个房间的 3D 展示（Canvas 自绘） */
-  function openRoom3D(roomIdx) {
-    openDialog({ kind: 'room3d', room: roomIdx, yaw: -24, cleared: roomClearedCount(roomIdx), drag: null });
+  function openRoom3D(roomIdx, returnTo) {
+    openDialog({ kind: 'room3d', room: roomIdx, yaw: -24, zoom: 1, cleared: roomClearedCount(roomIdx), drag: null, returnTo: returnTo || null });
+  }
+
+  /** 30 关全部通关后的「三层小洋楼」整合展示（飞书反馈 #6） */
+  function openHouse() {
+    openDialog({ kind: 'house' });
   }
 
   /* ---------------- 激励视频广告（真机 tt 激励视频 / dev 模拟广告） ---------------- */
@@ -1316,18 +1319,27 @@
 
     var sx = dx + 14, sy = dy + 66, sw = dw - 28, sh = 330;
     UI.fillRoundRect(sx, sy, sw, sh, 16, '#f3ecff');
-    R3Canvas.draw(ctx, room.key, overlay.cleared, overlay.yaw, sx, sy, sw, sh);
+    R3Canvas.draw(ctx, room.key, overlay.cleared, overlay.yaw, sx, sy, sw, sh, overlay.zoom || 1);
 
     UI.hit('r3-stage', sx, sy, sw, sh, null, {
-      onDown: function (x) { overlay.drag = { x: x, yaw: overlay.yaw }; },
+      onDown: function (x) { if (!pinchActive) overlay.drag = { x: x, yaw: overlay.yaw }; },
       onMove: function (x) {
-        if (overlay.drag) overlay.yaw = clamp(overlay.drag.yaw + (x - overlay.drag.x) * 0.55, -62, 62);
+        if (overlay.drag && !pinchActive) overlay.yaw = clamp(overlay.drag.yaw + (x - overlay.drag.x) * 0.55, -62, 62);
       },
       onUp: function () { overlay.drag = null; },
       onCancel: function () { overlay.drag = null; }
     });
 
-    UI.text('按住并左右拖动，可以旋转查看整个房间', W / 2, sy + sh + 16,
+    // 缩放按钮（双指捏合也可以，飞书反馈 #5）
+    var zb = 34;
+    UI.button('r3-zoom-out', sx + sw - zb * 2 - 12, sy + sh - zb - 8, zb, zb, '−', function () {
+      overlay.zoom = clamp((overlay.zoom || 1) / 1.25, 0.6, 3);
+    }, { fill: 'rgba(255,255,255,0.92)', color: '#6b4a36', border: '#e7d8c7', size: 18, weight: 800, radius: 10, noShadow: true });
+    UI.button('r3-zoom-in', sx + sw - zb - 6, sy + sh - zb - 8, zb, zb, '+', function () {
+      overlay.zoom = clamp((overlay.zoom || 1) * 1.25, 0.6, 3);
+    }, { fill: 'rgba(255,255,255,0.92)', color: '#6b4a36', border: '#e7d8c7', size: 18, weight: 800, radius: 10, noShadow: true });
+
+    UI.text('拖动旋转 · 双指或 +/− 缩放（放大看物品，缩小看格局）', W / 2, sy + sh + 16,
       { size: 11, align: 'center', color: '#8b7159' });
 
     // 3 块拼图进度
@@ -1349,12 +1361,104 @@
       UI.button('r3-play', dx + 24, dy + dh - 66, halfW, 46, '开始第 ' + nextLv + ' 关', function () {
         closeDialog(); startLevel(nextLv);
       }, { fill: UI.linearGradient(0, dy + dh - 66, 0, dy + dh - 20, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 14, weight: 800 });
-      UI.button('r3-close', dx + 32 + halfW, dy + dh - 66, halfW, 46, '关闭', function () { closeDialog(); },
+      UI.button('r3-close', dx + 32 + halfW, dy + dh - 66, halfW, 46, '关闭', function () { leaveRoom3D(); },
         { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
     } else {
-      UI.button('r3-close', dx + 24, dy + dh - 66, dw - 48, 46, '关闭', function () { closeDialog(); },
+      UI.button('r3-close', dx + 24, dy + dh - 66, dw - 48, 46, '关闭', function () { leaveRoom3D(); },
         { fill: UI.linearGradient(0, dy + dh - 66, 0, dy + dh - 20, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 15, weight: 800 });
     }
+  }
+
+  function leaveRoom3D() {
+    if (overlay && overlay.returnTo === 'house') openHouse();
+    else closeDialog();
+  }
+
+  /* ---------------- 三层小洋楼（30 关通关整合展示，飞书反馈 #6） ---------------- */
+
+  /** 楼层分配：顶层→底层，每层放哪些房间（Engine.ROOMS 下标） */
+  var HOUSE_FLOORS = [
+    [9, 7, 5],        // 3F：阁楼 / 儿童房 / 阳台
+    [0, 3, 2],        // 2F：卧室 / 书房 / 浴室
+    [4, 1, 6, 8]      // 1F：客厅 / 厨房 / 玄关 / 洗衣房
+  ];
+
+  function drawHouse() {
+    var ctx = UI.ctx;
+    ctx.save(); ctx.fillStyle = 'rgba(25,16,8,0.55)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+
+    var dw = Math.min(W - 24, 360), dh = Math.min(620, H - 30);
+    var dx = (W - dw) / 2, dy = (H - dh) / 2 - 6;
+    UI.fillRoundRect(dx, dy, dw, dh, 22, '#fffaf2');
+    UI.strokeRoundRect(dx + 1, dy + 1, dw - 2, dh - 2, 22, '#ecd9c0', 1.5);
+
+    UI.text('🏠 我的小洋楼', W / 2, dy + 28, { size: 19, weight: 900, align: 'center', color: '#47311f' });
+    UI.text('30 关全部通关 · 10 个房间都收拾干净了', W / 2, dy + 50, { size: 11, align: 'center', color: '#8b7159' });
+
+    var hx = dx + 16, hy = dy + 66, hw = dw - 32, hh = dh - 66 - 66;
+    // 天空
+    var sky = ctx.createLinearGradient(0, hy, 0, hy + hh);
+    sky.addColorStop(0, '#cfe8ff'); sky.addColorStop(1, '#eaf6ff');
+    UI.fillRoundRect(hx - 6, hy - 6, hw + 12, hh + 12, 16, sky);
+
+    // 屋顶
+    var roofY = hy + 58;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(hx - 8, roofY);
+    ctx.lineTo(hx + hw / 2, hy + 2);
+    ctx.lineTo(hx + hw + 8, roofY);
+    ctx.closePath();
+    ctx.fillStyle = '#e2704a'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#c95b39'; ctx.stroke();
+    ctx.restore();
+
+    // 楼体
+    var bodyY = roofY, bodyH = hh - 58;
+    UI.fillRoundRect(hx, bodyY, hw, bodyH, 6, '#fff3e0');
+    UI.strokeRoundRect(hx + 0.5, bodyY + 0.5, hw - 1, bodyH - 1, 6, '#d9b98f', 1.5);
+
+    var doorH = 42;
+    var floorH = (bodyH - doorH - 10) / 3;
+    for (var f = 0; f < 3; f++) {
+      var list = HOUSE_FLOORS[f];
+      var fy = bodyY + 6 + f * floorH;
+      if (f > 0) {
+        ctx.save(); ctx.strokeStyle = 'rgba(217,185,143,0.7)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(hx + 4, fy - 3); ctx.lineTo(hx + hw - 4, fy - 3); ctx.stroke(); ctx.restore();
+      }
+      var n = list.length;
+      var ww = (hw - 16 - (n - 1) * 8) / n;
+      var wh = Math.min(86, floorH - 12);
+      for (var i = 0; i < n; i++) {
+        var ri = list[i];
+        var rm = Engine.ROOMS[ri];
+        var done = roomClearedCount(ri);
+        var wx = hx + 8 + i * (ww + 8);
+        var wy = fy + (floorH - wh) / 2;
+        UI.fillRoundRect(wx, wy, ww, wh, 8, done >= 3 ? '#ffe9b8' : '#e3d9cc');
+        UI.strokeRoundRect(wx + 0.5, wy + 0.5, ww - 1, wh - 1, 8, done >= 3 ? '#c9a06a' : '#c4b6a4', 1.3);
+        UI.text(rm.icon, wx + ww / 2, wy + wh * 0.3, { size: 20, align: 'center' });
+        UI.text(rm.name, wx + ww / 2, wy + wh * 0.62, { size: 9.5, weight: 700, align: 'center', color: '#5e4a3a' });
+        var ss = '';
+        for (var s3 = 0; s3 < 3; s3++) ss += (s3 < done ? '★' : '☆');
+        UI.text(ss, wx + ww / 2, wy + wh * 0.84, { size: 8, align: 'center', color: done ? '#e8a33c' : '#b3a493' });
+        (function (ri) {
+          UI.hit('house-room-' + ri, wx, wy, ww, wh, function () { openRoom3D(ri, 'house'); });
+        })(ri);
+      }
+    }
+
+    // 门
+    var doorW = 40;
+    UI.fillRoundRect(hx + hw / 2 - doorW / 2, bodyY + bodyH - doorH, doorW, doorH, 6, '#b4653a');
+    ctx.save(); ctx.fillStyle = '#ffe9b8';
+    ctx.beginPath(); ctx.arc(hx + hw / 2 + doorW / 2 - 8, bodyY + bodyH - doorH / 2, 2.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    UI.text('点任意窗户，进对应房间看看', W / 2, dy + dh - 62, { size: 10.5, align: 'center', color: '#a99986' });
+    UI.button('house-close', dx + 24, dy + dh - 52, dw - 48, 42, '关闭', function () { closeDialog(); },
+      { fill: UI.linearGradient(0, dy + dh - 52, 0, dy + dh - 10, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 15, weight: 800 });
   }
 
   /* ---------------- 广告相关弹窗 ---------------- */
@@ -1434,11 +1538,18 @@
       playRewardedAd('观看广告解锁一格卡槽', function (ok) {
         if (ok) unlockSlotByAd();
         else toast('未看完广告，没有获得奖励');
-        closeDialog();
+        leaveSlotOffer();
       });
     }, { fill: UI.linearGradient(0, dy + 156, 0, dy + 202, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 15, weight: 800 });
-    UI.button('slot-ad-no', dx + 24, dy + 214, dw - 48, 42, '先不用', function () { closeDialog(); },
+    UI.button('slot-ad-no', dx + 24, dy + 214, dw - 48, 42, '先不用', function () { leaveSlotOffer(); },
       { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 14, weight: 700 });
+  }
+
+  /** 解锁卡槽弹窗的退出：若本局已失败（从失败弹窗进来），放弃后应退出关卡回地图，
+   *  而不是把玩家留在已结束的关卡页面上（飞书反馈 #1）。 */
+  function leaveSlotOffer() {
+    if (state.over) { go('map'); }
+    else closeDialog();
   }
 
   function drawOverlay() {
@@ -1449,6 +1560,7 @@
     if (overlay.kind === 'resetConfirm') { drawResetConfirm(); return; }
     if (overlay.kind === 'timeOffer') { drawTimeOfferDialog(); return; }
     if (overlay.kind === 'room3d') { drawRoom3DOverlay(); return; }
+    if (overlay.kind === 'house') { drawHouse(); return; }
     if (overlay.kind === 'mockAd') { drawMockAd(); return; }
     if (overlay.kind === 'propAdOffer') { drawPropAdOffer(); return; }
     if (overlay.kind === 'slotAdOffer') { drawSlotAdOffer(); return; }
@@ -1462,7 +1574,8 @@
     var dw = Math.min(W - 48, 330);
     var loseWithSlotAd = overlay.kind === 'lose' && !overlay.isTimeout && slotCapacity() < SLOT_TOTAL;
     var winWithRoom = overlay.kind === 'win' && overlay.roomDone > 0;
-    var dh = overlay.kind === 'win' ? (winWithRoom ? 400 : 360)
+    var winHouse = overlay.kind === 'win' && overlay.isLast;
+    var dh = overlay.kind === 'win' ? (360 + (winWithRoom ? 40 : 0) + (winHouse ? 46 : 0))
       : ((overlay.kind === 'lose' && (overlay.isTimeout || loseWithSlotAd)) ? 400 : 300);
     var dx = (W - dw) / 2, dy = (H - dh) / 2 - 20;
     UI.fillRoundRect(dx, dy, dw, dh, 22, '#fffaf2');
@@ -1500,6 +1613,10 @@
           (overlay.roomDone >= 3 ? '🏆 ' : '🏠 ') + winRoom.name + ' · 已归位 ' + overlay.roomDone + '/3',
           function () { openRoom3D(overlay.roomIdx); },
           { fill: 'rgba(255,255,255,0.85)', color: '#6b4a36', border: '#e7d8c7', size: 13, weight: 700 });
+      }
+      if (overlay.isLast) {
+        UI.button('ov-house', dx + 24, dy + dh - 54, dw - 48, 40, '🏠 查看我的小洋楼', function () { openHouse(); },
+          { fill: UI.linearGradient(0, dy + dh - 54, 0, dy + dh - 14, [[0, '#ffab7d'], [1, '#ff7d4d']]), color: '#fff', size: 14, weight: 800 });
       }
     } else if (overlay.isTimeout) {
       UI.text('⏱️', W / 2, dy + 44, { size: 42, align: 'center' });
@@ -1599,12 +1716,35 @@
     Store.load();
     Sound.setEnabled(Store.state.sound !== false);
     Ads.preload();
+    // 双指捏合缩放 3D 房间（飞书反馈 #5）。UI 的单指拖拽负责旋转，捏合时抑制旋转。
+    Platform.onTouch({
+      start: function (x, y, e) {
+        if (e && e.touches && e.touches.length >= 2) {
+          pinchActive = true;
+          pinch0 = { d: touchDist(e.touches), z: (overlay && overlay.zoom) || 1 };
+        }
+      },
+      move: function (x, y, e) {
+        if (pinchActive && e && e.touches && e.touches.length >= 2 && overlay && overlay.kind === 'room3d') {
+          overlay.zoom = clamp(pinch0.z * touchDist(e.touches) / Math.max(20, pinch0.d), 0.6, 3);
+        }
+      },
+      end: function (x, y, e) {
+        if (!e || !e.touches || e.touches.length < 2) pinchActive = false;
+      },
+      cancel: function () { pinchActive = false; }
+    });
     // 所有按钮/弹窗点击播 click 音；点牌另有 tap 音（不重复播 click）
     UI.setTapSound(function (h) {
       if (h && h.id && String(h.id).indexOf('tile-') === 0) return;
       Sound.click();
     });
     loop();
+  }
+
+  function touchDist(ts) {
+    var dx = ts[0].clientX - ts[1].clientX, dy = ts[0].clientY - ts[1].clientY;
+    return Math.sqrt(dx * dx + dy * dy);
   }
 
   var App = {
@@ -1620,6 +1760,12 @@
     isItemFree: isItemFree,
     getTermsScroll: function () { return termsScroll; },
     reapplyEnv: reapplyEnv,
+    forceLose: function () { if (!state.over) loseLevel('卡槽满了', 'slot'); },
+    winAll: function () {
+      Store.state.unlocked = Levels.TOTAL_LEVELS;
+      for (var i = 1; i <= Levels.TOTAL_LEVELS; i++) Store.state.stars[i] = 3;
+      Store.save();
+    },
     debugAssets: function () {
       var sl = 0, il = 0, it = 0, k;
       for (k in sceneImgCache) if (sceneImgCache[k].loaded) sl++;

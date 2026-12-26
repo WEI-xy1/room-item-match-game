@@ -1,0 +1,58 @@
+[
+  {
+    "row": 2,
+    "col": 3,
+    "file": "row2-col3.png",
+    "width": 1256,
+    "height": 2760,
+    "fileToken": "Z29bbzRlfoKNG2xLWIBccxXUnDf"
+  },
+  {
+    "row": 3,
+    "col": 3,
+    "file": "row3-col3.png",
+    "width": 535,
+    "height": 1012,
+    "fileToken": "CjQIbz0myoPOCaxPYjecGcKznOe"
+  },
+  {
+    "row": 4,
+    "col": 3,
+    "file": "row4-col3.png",
+    "width": 544,
+    "height": 1045,
+    "fileToken": "JxBhbyxYXoXLYaxr9Ypc63pCnbg"
+  },
+  {
+    "row": 5,
+    "col": 3,
+    "file": "row5-col3.png",
+    "width": 595,
+    "height": 1048,
+    "fileToken": "Ga9rb7kUToaH7AxOp6gcIphEnsc"
+  },
+  {
+    "row": 6,
+    "col": 3,
+    "file": "row6-col3.png",
+    "width": 800,
+    "height": 800,
+    "fileToken": "IABzb4icLovVj1xRjQKc3yxbnIe"
+  },
+  {
+    "row": 6,
+    "col": 4,
+    "file": "row6-col4.png",
+    "width": 1440,
+    "height": 1920,
+    "fileToken": "J0h6b4L9yoKq0Ix2Ia1crNlRn6O"
+  },
+  {
+    "row": 7,
+    "col": 3,
+    "file": "row7-col3.png",
+    "width": 1256,
+    "height": 2760,
+    "fileToken": "KJ6lbgL4foxhy3xxDO3cgCxFnSf"
+  }
+]

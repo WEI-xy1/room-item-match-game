@@ -30,3 +30,28 @@ env: {"w":393,"h":852,"dpr":2,"safeTop":59,"safeBottom":34,"statusBarHeight":54,
 - 探针 tt.__MINIGAME__ 需要先在模拟器里 tt.setStorageSync('__mg_dev_hook__', 1) 再重开项目窗口；
   普通用户环境（没写这个 key）不会暴露。
 - 本次验证覆盖模拟器（不是物理手机）。真实手机扫码、真实激励视频回调、声音是否真的出声仍需人工确认。
+
+============================
+2026-12-26 飞书反馈修复后复验（window 11，appid 已换真实 tt42f7344adcbc70b002）
+============================
+[PASS] 真实模拟器环境 (iPhone 15 Pro)  - W=393 H=852 safeTop=59 safeBottom=34 dpr=2
+[PASS] 启动停在首页 / 点首页「开始收拾」→ 地图
+[PASS] 地图房间入口 → 3D 房间弹窗（新地图按房间分组）
+[PASS] 3D 房间拖动旋转  - yaw -24 -> 31
+[PASS] 3D 房间「+」放大  - zoom 1 -> 1.25
+[PASS] 3D 房间「−」缩小  - zoom 1.25 -> 1
+[PASS] 关闭 3D 房间 → 回地图
+[PASS] 第 1 关开局自动弹「怎么玩」教程 / 点「开始吧」进入第 1 关
+[PASS] 棋盘已生成 33 张 / 安全区 boardY=167 boardH=414
+[PASS] 场景背景 + 物品图标 PNG 加载 scenes=1 items=9
+[PASS] 音效层已触发、无报错 plays=7 errors=0
+[PASS] 倒计时在走 50 -> 47
+[PASS] 真实触摸点牌 → 进卡槽、棋盘移除
+[PASS] 按解法点完 → 通关弹窗 stars=2 reward=24 roomDone=1
+[PASS] 失败 → 解锁卡槽弹窗
+[PASS] 「先不用」→ 退出关卡回地图（反馈 #1 修复）
+[PASS] 30 关全通 → 小洋楼入口（反馈 #6）
+[PASS] 点洋楼窗户 → 进对应房间 / 房间关闭 → 回到小洋楼 / 洋楼关闭 → 回地图
+[PASS] 模拟器 console 无 error
+通过 26 / 26
+截图：preview/minigame-phase7-sim-house.png、minigame-phase7-sim-room-zoom.png 等

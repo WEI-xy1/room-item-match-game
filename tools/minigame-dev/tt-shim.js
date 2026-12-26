@@ -18,8 +18,20 @@
     return { clientX: x, clientY: y, pageX: x, pageY: y, identifier: 1 };
   }
 
-  function emit(kind, x, y) {
-    var e = { touches: kind === 'end' || kind === 'cancel' ? [] : [makeTouch(x, y)], changedTouches: [makeTouch(x, y)] };
+  /* 多指跟踪：把 DOM pointer 事件聚合成 tt 的 touches/changedTouches 形状，
+     支持双指捏合（自动化测试用 CDP 多点触控触发）。 */
+  var activePointers = {};
+  function allTouches() {
+    var a = [];
+    for (var k in activePointers) {
+      var p = activePointers[k];
+      a.push({ clientX: p.x, clientY: p.y, pageX: p.x, pageY: p.y, identifier: +k });
+    }
+    return a;
+  }
+  function emit(kind, x, y, id) {
+    var changed = [{ clientX: x, clientY: y, pageX: x, pageY: y, identifier: id == null ? 1 : id }];
+    var e = { touches: allTouches(), changedTouches: changed };
     for (var i = 0; i < touchHandlers.length; i++) {
       var h = touchHandlers[i];
       if (h[kind]) h[kind](e);
@@ -98,10 +110,22 @@
   global.tt = shim;
 
   /* ===== DOM 事件 → tt 触摸事件 ===== */
-  global.addEventListener('pointerdown', function (e) { emit('start', e.clientX, e.clientY); });
-  global.addEventListener('pointermove', function (e) { emit('move', e.clientX, e.clientY); });
-  global.addEventListener('pointerup', function (e) { emit('end', e.clientX, e.clientY); });
-  global.addEventListener('pointercancel', function (e) { emit('cancel', e.clientX, e.clientY); });
+  global.addEventListener('pointerdown', function (e) {
+    activePointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    emit('start', e.clientX, e.clientY, e.pointerId);
+  });
+  global.addEventListener('pointermove', function (e) {
+    if (activePointers[e.pointerId]) activePointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    emit('move', e.clientX, e.clientY, e.pointerId);
+  });
+  global.addEventListener('pointerup', function (e) {
+    delete activePointers[e.pointerId];
+    emit('end', e.clientX, e.clientY, e.pointerId);
+  });
+  global.addEventListener('pointercancel', function (e) {
+    delete activePointers[e.pointerId];
+    emit('cancel', e.clientX, e.clientY, e.pointerId);
+  });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) hidingCbs.forEach(function (f) { f(); });
     else showingCbs.forEach(function (f) { f(); });

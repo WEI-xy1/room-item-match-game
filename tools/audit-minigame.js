@@ -191,7 +191,7 @@ async function shot(c, name) {
   await shot(c, 'minigame-phase3-map.png');
 
   /* ---------- 地图房间入口 → 3D 房间（Canvas 自绘）+ 拖拽旋转 ---------- */
-  await tap(c, 103, 406);   // 地图上第 1 个房间入口「🛏️ 卧室 0/3 · 预览」
+  await tap(c, 76, 81);   // 新地图：卧室卡片名字行（点名字看 3D）
   let ovR = await c.ev('window.__MINIGAME__.getOverlay()');
   log(ovR && ovR.kind === 'room3d', '地图房间入口 → 3D 房间弹窗', ovR && ovR.kind);
   await sleep(900);         // 等家具 PNG 加载
@@ -211,12 +211,30 @@ async function shot(c, name) {
   log(ovR2 && ovR2.kind === 'room3d' && ovR2.yaw > yawBefore, '3D 房间可左右拖动旋转', 'yaw ' + yawBefore + ' → ' + (ovR2 && ovR2.yaw));
   await shot(c, 'minigame-phase4-room3d-rotated.png');
 
+  /* ---------- 飞书反馈 #5：双指捏合缩放 + 缩放按钮 ---------- */
+  const zoom0 = await c.ev('window.__MINIGAME__.getOverlay().zoom || 1');
+  await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 150, y: 350 }, { x: 240, y: 350 }] });
+  await sleep(60);
+  await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 110, y: 350 }, { x: 280, y: 350 }] });
+  await sleep(60);
+  await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await sleep(200);
+  const zoomPinch = await c.ev('window.__MINIGAME__.getOverlay().zoom || 1');
+  log(zoomPinch > zoom0 + 0.3, '双指捏合放大 3D 房间', 'zoom ' + zoom0 + ' → ' + zoomPinch);
+  await tap(c, 298, 503);   // 「−」按钮
+  const zoomMinus = await c.ev('window.__MINIGAME__.getOverlay().zoom || 1');
+  log(zoomMinus < zoomPinch, '「−」按钮缩小', zoomPinch + ' → ' + zoomMinus);
+  await tap(c, 338, 503);   // 「+」按钮
+  const zoomPlus = await c.ev('window.__MINIGAME__.getOverlay().zoom || 1');
+  log(zoomPlus > zoomMinus, '「+」按钮放大', zoomMinus + ' → ' + zoomPlus);
+  await shot(c, 'minigame-phase7-room-zoom.png');
+
   await tap(c, 275, 649);   // 「关闭」按钮（右侧半宽按钮）
   const afterRoomClose = await c.ev('({ ov: window.__MINIGAME__.getOverlay(), screen: window.__MINIGAME__.getScreen() })');
   log(!afterRoomClose.ov && afterRoomClose.screen === 'map', '关闭 3D 房间 → 回到地图', JSON.stringify(afterRoomClose));
 
   // 房间弹窗里的「开始第 1 关」按钮：直接开局
-  await tap(c, 103, 406);   // 再开卧室房间
+  await tap(c, 76, 81);   // 再开卧室房间
   await tap(c, 115, 649);   // 「开始第 1 关」
   const fromRoom = await c.ev('({ screen: window.__MINIGAME__.getScreen(), level: window.__MINIGAME__.getState().level })');
   log(fromRoom.screen === 'game' && fromRoom.level === 1, '房间弹窗「开始第 1 关」→ 直接开局', JSON.stringify(fromRoom));
@@ -224,11 +242,7 @@ async function shot(c, name) {
   await sleep(200);
 
   /* ---------- 地图 → 点第 1 关 → 游戏 ---------- */
-  await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 48, y: 88 });
-  await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 48, y: 88, button: 'left', clickCount: 1 });
-  await sleep(60);
-  await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 48, y: 88, button: 'left', clickCount: 1 });
-  await sleep(400);
+  await tap(c, 50, 152);   // 新地图：卧室卡片里第 1 关按钮
 
   const g0 = await c.ev(`(() => {
     const s = window.__MINIGAME__.getState();
@@ -405,6 +419,40 @@ async function shot(c, name) {
     '安全区生效：safeTop=44 / safeBottom=34 时棋盘整体下移、让出底部',
     'before ' + layoutBefore.boardY + '/' + layoutBefore.boardH + ' → ' + layoutSafe.boardY + '/' + layoutSafe.boardH);
   await shot(c, 'minigame-phase5-safearea.png');
+
+  /* ---------- 飞书反馈 #1：卡槽满失败 → 解锁弹窗「先不用」应退回地图 ---------- */
+  await c.ev('window.__MINIGAME__.startLevel(1)');
+  await sleep(300);
+  const loseSetup = await c.ev(`(() => {
+    const M = window.__MINIGAME__, s = M.getState();
+    M.forceLose();   // 调试钩子：直接构造「卡槽满」失败态，专测弹窗导航
+    return { n: s.slot.length, over: s.over, ov: M.getOverlay() && M.getOverlay().kind };
+  })()`);
+  log(loseSetup.over === true && loseSetup.ov === 'lose', '构造卡槽满失败态', JSON.stringify(loseSetup));
+  await tap(c, 195, 379);   // 失败弹窗「看广告 · 扩充 1 格卡槽」
+  const ovSlot = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ovSlot && ovSlot.kind === 'slotAdOffer', '失败 → 解锁卡槽弹窗', ovSlot && ovSlot.kind);
+  await tap(c, 195, 492);   // 「先不用」
+  const afterNo = await c.ev('({ ov: window.__MINIGAME__.getOverlay(), screen: window.__MINIGAME__.getScreen() })');
+  log(!afterNo.ov && afterNo.screen === 'map', '「先不用」→ 退出关卡回地图（不再留在失败关卡页）', JSON.stringify(afterNo));
+
+  /* ---------- 飞书反馈 #6：30 关通关后三层小洋楼 ---------- */
+  await c.ev("Store.state.unlocked = 30; for (let i = 1; i <= 30; i++) Store.state.stars[i] = 3; Store.save(); window.__MINIGAME__.go('map');");
+  await sleep(250);
+  await tap(c, 195, 792);   // 地图底部「查看我的小洋楼」（此时 safeBottom=34）
+  const ovH = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ovH && ovH.kind === 'house', '30 关全通 → 地图出现小洋楼入口', ovH && ovH.kind);
+  await sleep(300);
+  await shot(c, 'minigame-phase7-house.png');
+  await tap(c, 88, 425);    // 2F 卧室窗户
+  const ovH2 = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ovH2 && ovH2.kind === 'room3d' && ovH2.returnTo === 'house', '点洋楼窗户 → 进对应房间', ovH2 && ovH2.kind);
+  await tap(c, 195, 649);   // 房间「关闭」→ 应回到洋楼
+  const ovH3 = await c.ev('window.__MINIGAME__.getOverlay()');
+  log(ovH3 && ovH3.kind === 'house', '房间关闭 → 回到小洋楼', ovH3 && ovH3.kind);
+  await tap(c, 195, 695);   // 洋楼「关闭」
+  const ovH4 = await c.ev('({ ov: window.__MINIGAME__.getOverlay(), screen: window.__MINIGAME__.getScreen() })');
+  log(!ovH4.ov && ovH4.screen === 'map', '洋楼关闭 → 回地图', JSON.stringify(ovH4));
 
   c.ws.close(); proc.kill(); await sleep(300);
   try { fs.rmSync(dd, { recursive: true, force: true }); } catch (e) {}

@@ -64,11 +64,9 @@ Check ((Ev 'tt.__MINIGAME__.getScreen()') -eq 'map') '点首页「开始收拾�
 Shot 'minigame-phase6-sim-map.png' | Out-Null
 
 # ---- 地图 → 房间入口 → 3D ----
-$cw = ($W - 32 - 4 * 8) / 5
 $gy = 66 + $st
-$rr0 = $gy + 6 * 52 + 8
-$rw = ($W - 32 - 8) / 2
-Tap (16 + $rw / 2) ($rr0 + 20)
+# 新地图：房间卡片名字行（卧室卡片左上）
+Tap (16 + 60) ($gy + 15)
 Start-Sleep -Milliseconds 700
 Check ((Ev "(function(){var o=tt.__MINIGAME__.getOverlay();return o?o.kind:''})()") -eq 'room3d') '地图房间入口 → 3D 房间弹窗'
 Shot 'minigame-phase6-sim-room3d.png' | Out-Null
@@ -82,6 +80,19 @@ Start-Sleep -Milliseconds 300
 $yaw1 = [double](Ev 'tt.__MINIGAME__.getOverlay().yaw')
 Check ($yaw1 -gt $yaw0) '3D 房间拖动旋转' "yaw $yaw0 -> $yaw1"
 
+# 缩放按钮（飞书反馈 #5；模拟器 CLI 单指，捏合在 Chrome 审计里验）
+$zoom0 = [double](Ev 'tt.__MINIGAME__.getOverlay().zoom || 1')
+$sx = $dx + 14; $sw = $dw - 28
+Tap ($sx + $sw - 34 - 6 + 17) ($dyRoom + 66 + 330 - 34 - 8 + 17)   # 「+」
+Start-Sleep -Milliseconds 250
+$zoom1 = [double](Ev 'tt.__MINIGAME__.getOverlay().zoom || 1')
+Check ($zoom1 -gt $zoom0) '3D 房间「+」放大' "zoom $zoom0 -> $zoom1"
+Tap ($sx + $sw - 68 - 12 + 17) ($dyRoom + 66 + 330 - 34 - 8 + 17)  # 「−」
+Start-Sleep -Milliseconds 250
+$zoom2 = [double](Ev 'tt.__MINIGAME__.getOverlay().zoom || 1')
+Check ($zoom2 -lt $zoom1) '3D 房间「−」缩小' "zoom $zoom1 -> $zoom2"
+Shot 'minigame-phase7-sim-room-zoom.png' | Out-Null
+
 # 关闭：accessible 时是右半宽按钮
 $halfW = ($dw - 56) / 2
 Tap ($dx + 32 + $halfW + $halfW / 2) ($dyRoom + $dhRoom - 66 + 23)
@@ -89,7 +100,12 @@ Start-Sleep -Milliseconds 400
 Check ((Ev "tt.__MINIGAME__.getOverlay()===null && tt.__MINIGAME__.getScreen()==='map'") -eq $true) '关闭 3D 房间 → 回地图'
 
 # ---- 地图 → 第 1 关 → 游戏（自动教程）----
-Tap (16 + $cw / 2) ($gy + 22)
+# 新地图：卧室卡片内第 1 关按钮
+$cwCard = ($W - 32 - 10) / 2
+$chipW = ($cwCard - 20 - 12) / 3
+$chCard = [Math]::Min(118, ($H - $gy - $sb - 40 - 4 * 8) / 5)
+$chipY = $gy + $chCard - [Math]::Min(44, $chCard - 56) - 10
+Tap (16 + 10 + $chipW / 2) ($chipY + [Math]::Min(44, $chCard - 56) / 2)
 Start-Sleep -Milliseconds 1200
 Check ((Ev "(function(){var o=tt.__MINIGAME__.getOverlay();return o?o.kind:''})()") -eq 'tutorial') '第 1 关开局自动弹「怎么玩」教程'
 Shot 'minigame-phase6-sim-tutorial.png' | Out-Null
@@ -133,6 +149,44 @@ $winJs = 'JSON.stringify((function(){var M=tt.__MINIGAME__,s=M.getState(),order=
 $win = (Ev $winJs) | ConvertFrom-Json
 Check ($win.over -eq $true -and $win.kind -eq 'win') '按解法点完 → 通关弹窗' "stars=$($win.stars) reward=$($win.reward) roomDone=$($win.roomDone)"
 Shot 'minigame-phase6-sim-win.png' | Out-Null
+
+# ---- 飞书反馈 #1：卡槽满失败 → 解锁弹窗「先不用」应退回地图 ----
+Ev 'tt.__MINIGAME__.startLevel(1)' | Out-Null
+Start-Sleep -Milliseconds 400
+Ev 'tt.__MINIGAME__.forceLose()' | Out-Null
+Start-Sleep -Milliseconds 300
+$dhLose = 400; $dyLose = ($H - $dhLose) / 2 - 20
+Tap ($W / 2) ($dyLose + 154 + 23)
+Start-Sleep -Milliseconds 300
+Check ((Ev "(function(){var o=tt.__MINIGAME__.getOverlay();return o?o.kind:''})()") -eq 'slotAdOffer') '失败 → 解锁卡槽弹窗'
+$dhSlot = 310; $dySlot = ($H - $dhSlot) / 2 - 10
+Tap ($W / 2) ($dySlot + 214 + 21)
+Start-Sleep -Milliseconds 400
+Check ((Ev "tt.__MINIGAME__.getOverlay()===null && tt.__MINIGAME__.getScreen()==='map'") -eq $true) '「先不用」→ 退出关卡回地图'
+
+# ---- 飞书反馈 #6：30 关全通 → 三层小洋楼 ----
+Ev 'tt.__MINIGAME__.winAll(); tt.__MINIGAME__.go("map");' | Out-Null
+Start-Sleep -Milliseconds 300
+Tap ($W / 2) ($H - $sb - 32 + 14)
+Start-Sleep -Milliseconds 400
+Check ((Ev "(function(){var o=tt.__MINIGAME__.getOverlay();return o?o.kind:''})()") -eq 'house') '30 关全通 → 小洋楼入口'
+Shot 'minigame-phase7-sim-house.png' | Out-Null
+$dwH = [Math]::Min($W - 24, 360); $dxH = ($W - $dwH) / 2
+$dhH = [Math]::Min(620, $H - 30); $dyH = ($H - $dhH) / 2 - 6
+$hx = $dxH + 16; $hw = $dwH - 32; $hy = $dyH + 66; $hh = $dhH - 66 - 66
+$roofY = $hy + 58; $bodyH = $hh - 58; $floorH = ($bodyH - 42 - 10) / 3
+$fy2 = $roofY + 6 + $floorH
+$ww = ($hw - 16 - 2 * 8) / 3; $wh = [Math]::Min(86, $floorH - 12)
+$wy2 = $fy2 + ($floorH - $wh) / 2
+Tap ($hx + 8 + $ww / 2) ($wy2 + $wh / 2)
+Start-Sleep -Milliseconds 400
+Check ((Ev "(function(){var o=tt.__MINIGAME__.getOverlay();return o&&o.kind==='room3d'&&o.returnTo==='house'})()") -eq $true) '点洋楼窗户 → 进对应房间'
+Tap ($W / 2) ($dyRoom + $dhRoom - 66 + 23)
+Start-Sleep -Milliseconds 400
+Check ((Ev "(function(){var o=tt.__MINIGAME__.getOverlay();return o?o.kind:''})()") -eq 'house') '房间关闭 → 回到小洋楼'
+Tap ($W / 2) ($dyH + $dhH - 52 + 21)
+Start-Sleep -Milliseconds 400
+Check ((Ev "tt.__MINIGAME__.getOverlay()===null && tt.__MINIGAME__.getScreen()==='map'") -eq $true) '洋楼关闭 → 回地图'
 
 # ---- 控制台无 error ----
 $c = CliText @('miniapp-get-console-messages', '-c', 'Codex', '--window-id', "$WindowId")

@@ -70,6 +70,8 @@
       getLayout: function () { return App.state.layout; },
       getTermsScroll: function () { return App.getTermsScroll(); },
       reapplyEnv: function () { App.reapplyEnv(); },
+      forceLose: function () { App.forceLose(); },
+      winAll: function () { App.winAll(); },
       debugAssets: function () { return App.debugAssets(); },
       slotCapacity: function () { return App.slotCapacity(); }
     };

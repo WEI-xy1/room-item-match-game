@@ -108,9 +108,17 @@
 
   function bindTouch(platform) {
     platform.onTouch({
-      start: function (x, y) { pointerDown(x, y); },
+      start: function (x, y, e) {
+        // 第二根手指落下（捏合）时不切换按压热区
+        if (e && e.touches && e.touches.length > 1) return;
+        pointerDown(x, y);
+      },
       move: function (x, y) { pointerMove(x, y); },
-      end: function (x, y) { pointerUp(x, y); },
+      end: function (x, y, e) {
+        // 还有手指没抬起时不触发 tap（避免捏合松指误点按钮）
+        if (e && e.touches && e.touches.length > 0) return;
+        pointerUp(x, y);
+      },
       cancel: function () { pointerCancel(); }
     });
   }

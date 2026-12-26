@@ -70,6 +70,7 @@ async function svgToPng(cdp, svg, outPath, w, h) {
 (async () => {
   const F = require(path.join(ROOT, 'js', 'furniture.js'));
   const R3 = require(path.join(ROOT, 'js', 'room3d.js'));
+  const Enrich = require(path.join(ROOT, 'minigame', 'src', 'room-enrich.js'));
 
   const dd = path.join(os.tmpdir(), 'rimg-mg-export-' + Date.now());
   const proc = spawn(CHROME, ['--headless=new', '--remote-debugging-port=' + PORT, '--user-data-dir=' + dd,
@@ -88,6 +89,8 @@ async function svgToPng(cdp, svg, outPath, w, h) {
     const r = R3.ROOMS[key];
     const types = new Set();
     [].concat(r.decor || [], r.extras || [], r.furn || []).forEach((it) => types.add(it.t));
+    // 小游戏版「加料」家具也要有对应房间调色板的透明贴图
+    Enrich.additionsFor(key, Array.from(types)).forEach((a) => types.add(a.t));
     const dir = path.join(OUT, key);
     fs.mkdirSync(dir, { recursive: true });
     const pal = R3.palette(key);
